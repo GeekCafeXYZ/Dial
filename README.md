@@ -2,6 +2,10 @@
 
 A full-screen TV guide for Apple silicon Macs running macOS 14 or later. Tune into scheduled YouTube videos, jump to the current point in a show, restart a video, or browse live channels with a controller. Dial also supports Twitch, Xbox Remote Play and optional Stingray stations.
 
+<img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 52 35 AM" src="https://github.com/user-attachments/assets/1c2a06b0-3a2f-47c6-8ff5-1c848dab4bf2" />
+Turn your YouTube Subs into live TV Channels
+
+
 ## Install
 
 Download the [latest Dial app](https://github.com/GeekCafeXYZ/Dial/releases/latest), quit any older copy, unzip the archive and move Dial.app to Applications. These development builds are ad hoc signed and have no Apple notarization. macOS may block the first launch or request Keychain access after an upgrade.
