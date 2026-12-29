@@ -1,4 +1,4 @@
-Dial 1.0.2 • Apple silicon Mac
+Dial 1.0.3 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -130,7 +130,8 @@ swiftc -D MOCK_MANAGEMENT Account.swift Twitch.swift TwitchTests.swift -o /tmp/D
 0.9.27 • Type a channel number on the keyboard or keypad. Press Return to tune immediately or pause for 1.1 seconds. Backspace edits the number. Escape cancels pending entry. Guide tuning stays in the preview, and fullscreen tuning stays fullscreen. Channel 02 opens Xbox Remote Play. Search and settings fields keep normal text entry.
 
 DIAL CHANNELS · 03–13
-Open Settings → Dial Channels to turn individual channels on or off. All eleven are on by default. Switching one off leaves the other numbers unchanged. Each channel loops eligible uploads from the past seven days, newest first, and skips hidden creators. Themed channels use the individual video's YouTube category. Subscription category overrides only affect browsing.
+Selecting any programme in a Dial channel row tunes to what is on now. Restart plays the current programme from the beginning. Go live returns to the scheduled position.
+Open Settings → Dial Channels to turn individual channels on or off. Hide channel in the guide turns the same switch off. All eleven are on by default. Switching one off leaves the other numbers unchanged. Each channel loops eligible uploads from the past seven days, newest first, and skips hidden creators. Themed channels use the individual video's YouTube category. Subscription category overrides only affect browsing.
 
 05  Dial Blogs     People & Blogs
 06  Dial Gaming    Gaming

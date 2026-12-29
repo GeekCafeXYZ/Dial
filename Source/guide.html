@@ -1883,7 +1883,11 @@ if(document.addEventListener){
 function selectChannel(i,v=null){
  if(submitting)return
  if(channels[i]===xboxChannel){launchXbox();return}
- if(isMix(channels[i])&&!available(channels[i]))return
+ // Dial listings show the schedule. Only Restart can start a replay.
+ if(isMix(channels[i])){
+   if(!available(channels[i]))return
+   v=null
+ }
  const key=channels[i].id
  if(active&&i===index&&(armed===key||pageOpen)&&(!v||v.start===shown.start)){
   setCinema(true)
@@ -2024,7 +2028,7 @@ function refreshTools(){
  $('unsubscribe').hidden=!!c?.music||!!c?.iptv||!!c?.twitch
  $('unsubscribe').disabled=!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
  $('unsubscribe').title=signed?'Remove subscription on YouTube':'Sign in to manage subscriptions'
- $('hide').disabled=!c||c===laterChannel||isMix(c)
+ $('hide').disabled=!c||c===laterChannel
  $('hiddenTotal').textContent=String(hiddenRows().length)
 }
 function hiddenRows(){
@@ -2065,6 +2069,12 @@ $('hide').onclick=()=>{
  if(index<0)return
  const c=channels[index]
  if(submitting)return
+ if(isMix(c)){
+   setDialChannel(c,false)
+   dialSettings()
+   $('notice').textContent=c.name+' hidden. Restore in Settings → Dial Channels.'
+   return
+ }
  if(lastChannel===(c.resumeKey||ownerId(c)))rememberChannel('')
  hiddenIds.add(ownerId(c));preferences();rebuildNew();chooseAfter(index+1)
  if(c.twitch)updateLive(broadcasts)
@@ -2597,7 +2607,7 @@ function guide(){
  dialLogo(a,c)
  b.title=c.name+' · '+(c.genre||'All categories')+' · Last seven days from your subscriptions'
  if(!c.videos.length){
- const msg=quotaUntil>t||dateRetry>t?'Release dates unavailable · Try syncing later':missingDates.length?'Checking recent uploads…':'No videos from the past seven days · Open Settings to sync'
+ const msg=quotaUntil>t||dateRetry>t?'Release dates unavailable · Try syncing later':missingDates.length?'Checking recent uploads…':'No videos from the past seven days'
  b.onclick=()=>$('settings').showModal()
  el(tr,'button','laterEmpty clip',msg).onclick=b.onclick
  return
@@ -2773,6 +2783,8 @@ function tune(i,v=null){
  if(e.data===1){$('notice').textContent='';applyCC()}
  if(e.data===0&&player.getVideoData().video_id===shown.id){
  if(shown.live){endBroadcast(shown.id);return}
+ // A restarted Dial programme rejoins the clock instead of queuing future listings.
+ if(replay&&isMix(channels[index]))replay=false
  if(replay)tune(index,at(channels[index],shown.end))
  else if(sec()>=shown.end)tune(index)
  else $('notice').textContent='Next video starts at '+fmt(shown.end)
@@ -2850,7 +2862,10 @@ function toggleCinema(){
  else if(active)setCinema(true)
  else watch(index)
 }
-$('restart').onclick=()=>{if(index>=0&&!shown.live)tune(index,shown)};$('live').onclick=()=>tune(index)
+$('restart').onclick=()=>{
+ if(index>=0&&!shown.live)tune(index,isMix(channels[index])?at(channels[index],sec()):shown)
+}
+$('live').onclick=()=>tune(index)
 $('now').onclick=()=>{offset=0;guide()}
 $('filter').oninput=guide
 function use(list,resumeID=''){

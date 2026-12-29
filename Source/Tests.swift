@@ -606,7 +606,7 @@ js.evaluateScript(#"""
  hiddenIds.add(b.id);rebuildNew();assert(newChannel.videos.length===1)
  ready=true;player={loadVideoById:v=>last=v}
  assert(tuneNumber('3').includes('Dial Recents')&&shown.creator==='Alpha'&&last.videoId==='aaaaaaaaaaa')
- assert($('hide').disabled&&$('unsubscribe').disabled&&lastChannel==='dial-new')
+ assert(!$('hide').disabled&&$('unsubscribe').disabled&&lastChannel==='dial-new')
  ready=true;player={loadVideoById:v=>last=v}
  restore([a,b],lastChannel);assert(active&&index===2)
  clock+=4;tick();assert(newChannel.videos.length===2)
@@ -627,7 +627,7 @@ js.evaluateScript(#"""
  switchCategory('News');assert(listed(newsChannel)&&!listed(newChannel))
  ready=true;player={loadVideoById:v=>last=v}
  assert(tuneNumber('4').includes('Dial News')&&shown.creator==='News Network'&&last.videoId==='newsVideo02')
- assert(lastChannel==='dial-news'&&$('hide').disabled&&$('unsubscribe').disabled)
+ assert(lastChannel==='dial-news'&&!$('hide').disabled&&$('unsubscribe').disabled)
  assert(at(newsChannel,shown.end).id==='newsVideo01')
  assert(assignLive([{owner:'x',id:'old',stream:{start:1}}],[{id:'old',number:4}])[0].number===14)
 }
@@ -1127,3 +1127,42 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS 9 themed mixes, logos, categories, 7-day cutoffs, channel 05, saved individual switches, stable numbering and Docs resume")
+precondition(!html.contains("Open Settings to sync"))
+js.evaluateScript(#"""
+{
+ const c=channels[index]
+ assert(c.id==='dial-docs')
+ const i=index
+ const now=at(c,sec()),future=at(c,now.end)
+ clock=now.start+32
+ preview()
+ setCinema(false)
+ selectChannel(i,future)
+ let loads=[]
+ player.loadVideoById=v=>loads.push(v)
+ player.getVideoData=()=>({video_id:shown.id})
+ config.events.onReady()
+ assert(!replay&&loads[0].videoId===now.id&&loads[0].startSeconds===32)
+ selectChannel(i,future)
+ assert(cinema&&loads.length===1)
+ setCinema(false)
+ $('restart').onclick()
+ assert(replay&&loads.at(-1).videoId===now.id&&loads.at(-1).startSeconds===0)
+ clock=now.end+32
+ config.events.onStateChange({data:0})
+ assert(!replay&&loads.at(-1).videoId===future.id&&loads.at(-1).startSeconds===32)
+ let prefs
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
+ assert(!$('hide').disabled)
+ $('hide').onclick()
+ assert(!channels.includes(c)&&prefs.dialOff.includes(c.id)&&!prefs.hidden.includes(c.id)&&lastChannel==='')
+ assert($('dialTotal').textContent==='0 of 11'&&$('notice').textContent.includes('Settings → Dial Channels'))
+ $('dialList').children[10].onclick()
+ assert(channels.includes(c)&&!prefs.dialOff.includes(c.id)&&channelNumber(c,channels.indexOf(c))==='13')
+ const regular=channels.findIndex(x=>x.name==='Test Creator')
+ const next=at(channels[regular],at(channels[regular],sec()).end)
+ selectChannel(regular,next)
+ assert(replay&&shown.id===next.id)
+}
+"""#)
+print("PASS Dial live-only selections, fullscreen, restart, return to schedule, shared hide switch, restoration and regular VOD")
