@@ -84,6 +84,42 @@ async function test(){
   assert.equal(calls,5)
   f.events.error({target:video})
   assert.equal(isolated,false)
+  // Reproduce a 36-second freeze, including a player that ignores play().
+  for (const reason of ['buffer','seek','error','clock','frames','pause']) {
+    const check=fixture()
+    const clip=check.video={paused:false,readyState:4,currentTime:0,duration:600,
+      currentSrc:'blob:clip',play(){},webkitDecodedFrameCount:1}
+    check.events.playing()
+    for(let i=0;i<72;i++){
+      clip.currentTime+=0.5
+      clip.webkitDecodedFrameCount++
+      check.tick()
+    }
+    assert.equal(clip.currentTime,81)
+    if(reason==='buffer')clip.readyState=1
+    if(reason==='seek')clip.seeking=true
+    if(reason==='error')clip.error={code:3}
+    if(reason==='pause')clip.paused=true
+    for(let i=0;i<52;i++){
+      if(reason==='frames')clip.currentTime+=0.5
+      else clip.webkitDecodedFrameCount++
+      check.tick()
+    }
+    const recovery=check.window.dialRecovery()
+    assert.equal(recovery?.reason,reason)
+    assert.ok(recovery.position>=81&&recovery.position<92)
+  }
+  const gap=fixture()
+  gap.video={paused:false,readyState:3,currentTime:0,duration:600,
+    buffered:{length:1,start:()=>45.4,end:()=>65},play(){}}
+  gap.events.playing()
+  for(let i=0;i<12;i++)gap.tick()
+  assert.ok(Math.abs(gap.video.currentTime-45.45)<0.01)
+  gap.video.currentTime=47
+  gap.tick()
+  assert.equal(gap.window.dialRecovery(),null)
+  assert.equal(f.window.dialRecovery(),null)
+  console.log('PASS 36-second buffer starvation, stuck seek, decoder error, stopped clock, frozen frames, blocked resume and short buffer gap')
   const native=fixture()
   native.video={paused:true,src:'blob:test',play(){this.paused=false}}
   native.tick()

@@ -260,6 +260,39 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     }
     """
 
+    // Poll only the current embed. No page URLs, titles or watch history are logged.
+    private func checkPlayback(_ page:WKWebView,host:WKWebView,source:String,length:Int,remaining:Int,lastReload:Double?=nil){
+        DispatchQueue.main.asyncAfter(deadline:.now()+2){ [weak self,weak page,weak host] in
+            guard let self,let page,let host,self.watchPage===page,self.adultPlayer else{return}
+            page.callAsyncJavaScript("return window.dialRecovery?.() ?? null",arguments:[:],in:nil,in:.page){
+                [weak self,weak page,weak host] result in
+                guard let self,let page,let host,self.watchPage===page,var request=self.adultRequest else{return}
+                var next=remaining,previous=lastReload
+                if !page.isHidden,!page.isLoading,page.url?.path==request.url?.path,
+                   let state=(try? result.get()) as? [String:Any],
+                   let position=state["position"] as? Double,position.isFinite,position>=0,position<Double(length),
+                   let reason=state["reason"] as? String,["error","seek","buffer","clock","pause","frames"].contains(reason) {
+                    // Give an independent later stall its own retries only after real progress.
+                    if let lastReload,position >= lastReload+20 {next=2}
+                    if next==0 {
+                        host.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
+                            arguments:["message":"Playback stalled ("+reason+"). Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
+                        return
+                    }
+                    next-=1
+                    let resume=min(Double(length-1),position+0.25)
+                    previous=resume
+                    let controller=page.configuration.userContentController
+                    controller.removeAllUserScripts()
+                    controller.addUserScript(WKUserScript(source:source+"(\(resume),\(length))",injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.page))
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    page.load(request)
+                }
+                self.checkPlayback(page,host:host,source:source,length:length,remaining:next,lastReload:previous)
+            }
+        }
+    }
+
     private func watchMessage(_ data:[String:Any],_ host:WKWebView){
         if data["toggleAdult"] as? Bool == true,adultPlayer,let page=watchPage {
             page.callAsyncJavaScript("""
@@ -301,10 +334,13 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 config.mediaTypesRequiringUserActionForPlayback=[]
                 let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
                 var script=watchStyle
+                var playbackSource:String?
                 if adultPlayer {
+                    config.preferences.inactiveSchedulingPolicy = .none
                     script=""
                     if let file=Bundle.main.url(forResource:"AdultPlayback",withExtension:"js"),
                           let source=try? String(contentsOf:file,encoding:.utf8) {
+                        playbackSource=source
                         script=source+"(\(offset),\(data["length"] as? Int ?? 0))"
                     }
                 }
@@ -314,6 +350,9 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 page.navigationDelegate=self
                 host.addSubview(page)
                 watchPage=page
+                if let source=playbackSource,let length=data["length"] as? Int,length>0 {
+                    checkPlayback(page,host:host,source:source,length:length,remaining:2)
+                }
             }
             let request=URLRequest(url:url)
             adultRequest=adultPlayer ? request:nil

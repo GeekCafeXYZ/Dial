@@ -34,6 +34,8 @@
   }
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
   let lastPosition = -1, lastProgress = performance.now(), retries = 0
+  let recovery = null, featureStarted = false, lastFrame = -1, lastFrameTime = 0
+  window.dialRecovery = () => manualPause ? null : recovery
   function play() {
     const api = player(), video = media()
     if (typeof api?.play === 'function') return api.play()
@@ -42,7 +44,9 @@
   }
   window.dialTogglePlayback = async () => {
     const api = player(), video = media()
+    if (recovery) return false
     if (video && !video.paused && !video.ended) {
+      recovery = null
       manualPause = true
       if (typeof api?.pause === 'function') api.pause()
       else video.pause()
@@ -74,8 +78,6 @@
     lastAttempt = now
     try { Promise.resolve(play()).catch(()=>{}) } catch {}
   }
-  // Remain active for the lifetime of this embed. A pause from Dial is sticky,
-  // whereas a site pause or stalled decoder can recover in place.
   const startup = performance.now()
   function monitor() {
     const now = performance.now()
@@ -84,29 +86,67 @@
       return
     }
     const video = media()
-    if (!video || manualPause || video.ended || video.error || video.seeking ||
-        document.hidden || video.currentTime !== lastPosition) {
-      lastPosition = video?.currentTime ?? -1
-      lastProgress = now
+    const feature = video && length > 0 && Math.abs(video.duration - length) <= 5
+    if (feature && !video.error && !video.ended && video.readyState >= 2) featureStarted = true
+    // Never restart a completed programme, a manual pause or an unrelated clip.
+    if (!video || manualPause || video.ended || document.hidden ||
+        (!feature && !(featureStarted && video.error))) {
+      recovery = null
+      lastProgress = lastFrameTime = now
       retries = 0
       return
     }
-    if (now - lastProgress < (video.paused ? 2000 : 10000)) return
-    if (now - lastAttempt < Math.min(60000, 2500 * 2 ** retries)) return
+    const frames = video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount
+    if (!Number.isFinite(frames) || frames <= 0 || frames !== lastFrame) {
+      lastFrame = frames
+      lastFrameTime = now
+    }
+    const frozenFrame = !video.paused && now - lastFrameTime >= 10000
+    if (!video.seeking && !video.error && !frozenFrame && (lastPosition < 0 || Math.abs(video.currentTime - lastPosition) > 0.15)) {
+      lastPosition = video.currentTime
+      lastProgress = now
+      retries = 0
+      recovery = null
+      return
+    }
+    if (lastPosition < 0) lastPosition = Math.max(0, offset)
+    const idle = now - lastProgress
+    const position = Math.min(length - 1, Math.max(0, lastPosition))
+    if (video.error || idle >= 14000) {
+      const reason = video.error ? 'error' : video.seeking ? 'seek' :
+        video.paused ? 'pause' : frozenFrame ? 'frames' : video.readyState < 3 ? 'buffer' : 'clock'
+      recovery = {position, reason}
+      return
+    }
+    if (video.seeking || idle < (video.paused ? 2000 : 5000)) return
+    if (now - lastAttempt < 2500 * (1 + retries)) return
     lastAttempt = now
-    retries = Math.min(5, retries + 1)
+    retries++
     try {
-      // A stalled player can still report "playing". Re-seek only within
-      // the scheduled video and never jump back to the original tune offset.
-      if (!video.paused && video.readyState >= 2 && Math.abs(video.duration - length) <= 5)
-        video.currentTime = lastPosition
+      if (!video.paused) {
+        // Cross a small discontinuity between segments, without jumping over long gaps.
+        const ranges = video.buffered
+        let target = Math.min(position + 0.1, length - 0.1)
+        for (let i = 0; i < (ranges?.length || 0); i++) {
+          const start = ranges.start(i)
+          if (start > position && start - position <= 1.5) {
+            target = Math.min(start + 0.05, ranges.end(i))
+            break
+          }
+        }
+        // Only nudge once per stall. Repeated seeks must not masquerade as progress.
+        if (retries === 1 && target > position) {
+          lastPosition = target
+          video.currentTime = target
+        }
+      }
       Promise.resolve(play()).catch(()=>{})
     } catch {}
   }
   setInterval(monitor, 500)
   for (const name of ['loadedmetadata','canplay','playing','durationchange'])
     document.addEventListener(name, prepare, true)
-  for (const name of ['pause','playing','seeked'])
+  for (const name of ['pause','seeked'])
     document.addEventListener(name, () => syncLayers(media()), true)
   for (const name of ['error','emptied','ended'])
     document.addEventListener(name, event => {
