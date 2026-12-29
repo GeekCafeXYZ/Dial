@@ -149,7 +149,7 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9ee6bb,#d5ff8
 .bar input,dialog input,#laterText{background:#08132555;box-shadow:inset 0 2px 5px #02081b44,0 1px 0 #ffffff24;cursor:text}
 input::placeholder,textarea::placeholder{color:#bec9da}
 #filter{width:clamp(142px,16vw,255px);padding-left:16px}
-#prev,#later{font-size:21px;line-height:17px;width:34px;height:34px;padding:0}
+header button,header #filter{height:38px}
 #liveScan{background:var(--shine),#ba213731;color:#ffb9ba}
 #categories{border-radius:32px;padding:4px;gap:5px;margin-bottom:5px}
 #categoryTabs{gap:2px;border-radius:24px}
@@ -306,7 +306,7 @@ main{margin-bottom:15px}
 .musicRow .chosen{background-color:#216566}
 .musicRow .avatar{background:#83f4dc!important;font-size:20px}
 </style>
-<header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=prev aria-label="Earlier times">‹</button><button id=now>Now</button><button id=later aria-label="Later times">›</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
+<header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
 <div class=tag id=mode></div><h1 id=title></h1><div id=by class=clip></div>
 <progress id=meter max=1></progress><div class=sub id=span></div>
@@ -593,22 +593,45 @@ function parseMusic(text){
  }
  return rows
 }
+function applyMusicDirectory(text){
+ if(!musicEnabled)return
+ const next=parseMusic(text)
+ if(!next.length||JSON.stringify(next)===JSON.stringify(musicRows))return
+ const current=channels[index],focus=channels[padRow]?.id
+ musicRows=next
+ window.webkit.messageHandlers.lineup.postMessage('stations:'+text)
+ channels=combineGuide(channels)
+ if(focus){
+   padRow=channels.findIndex(c=>c.id===focus)
+   if(padRow<0)padRow=null
+ }
+ if(current?.music){
+   index=channels.findIndex(c=>c.id===current.id)
+   if(index<0){
+     closeMusic()
+     if(document.body.classList.contains('wide'))setCinema(false)
+     chooseAfter(channels.length-musicRows.length)
+     $('notice').textContent=current.name+' was removed from the Stingray lineup.'
+     return
+   }
+   shown=channels[index].stream
+   details()
+ }
+ guide()
+ if($('hiddenCount').parentElement?.open)hiddenList()
+}
+setInterval(()=>{if(musicEnabled&&window.fetch&&!musicRequest)refreshMusic()},3600000)
 async function refreshMusic(){
  if(!musicEnabled)return
  musicRequest?.abort()
  const request=musicRequest=new AbortController()
  const timeout=setTimeout(()=>request.abort(),12000)
  try{
- const response=await window.fetch(musicDirectory,{credentials:'omit',referrerPolicy:'no-referrer',signal:request.signal})
+ const response=await window.fetch(musicDirectory,{cache:'no-cache',credentials:'omit',referrerPolicy:'no-referrer',signal:request.signal})
  if(!response.ok)return
- const next=parseMusic(await response.text())
- if(request.signal.aborted||!musicEnabled||!next.length||channels[index]?.music||JSON.stringify(next)===JSON.stringify(musicRows))return
- const focus=channels[padRow]?.id
- musicRows=next
- channels=combineGuide(channels)
- if(focus)padRow=channels.findIndex(c=>c.id===focus)
- guide()
- }catch{ /* Retain the bundled directory. */ }
+ const text=await response.text()
+ if(!request.signal.aborted&&musicRequest===request)applyMusicDirectory(text)
+ }catch{ /* Keep the last valid directory when offline. */ }
  finally{clearTimeout(timeout);if(musicRequest===request)musicRequest=null}
 }
 function closeMusic(){
@@ -1487,7 +1510,7 @@ function padAction(k){
  return
  }
  const rows=padRows(),p=rows.findIndex(r=>r.channel===padRow)
- const navigation=['filter','prev','now','later']
+ const navigation=['filter','now']
  const actions=['cc','playToggle','accountButton','liveScan','youtubeTV']
  const playback=['live','restart','unsubscribe','hide']
  const zones=(window.matchMedia?.('(max-width:1160px)').matches?[actions,navigation,playback]:[[...actions.slice(0,-1),...navigation,'youtubeTV'],playback])
@@ -1981,7 +2004,7 @@ function toggleCinema(){
  else watch(index)
 }
 $('restart').onclick=()=>{if(index>=0&&!shown.live)tune(index,shown)};$('live').onclick=()=>tune(index)
-$('prev').onclick=()=>{offset-=1800;guide()};$('later').onclick=()=>{offset+=1800;guide()};$('now').onclick=()=>{offset=0;guide()}
+$('now').onclick=()=>{offset=0;guide()}
 $('filter').oninput=guide
 function use(list,resumeID=''){
  $('demo').setAttribute?.('aria-pressed',String(list===samples))

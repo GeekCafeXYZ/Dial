@@ -1,4 +1,4 @@
-Dial 0.9.40 • Apple silicon Mac
+Dial 0.9.41 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -130,7 +130,7 @@ Recent videos from visible subscriptions in YouTube’s News & Politics category
 
 STINGRAY MUSIC · 3000 ONWARDS
 Use All Channels or Music, search for Stingray, or type a four-digit channel number. Press A to play, then A again for fullscreen. Pause and Go live use the native HLS player. Live streams have no scheduled end or restart. Availability depends on the provider and region.
-Dial includes a fallback copy of the channel directory and checks the source at launch. Only selecting a station starts its stream. Source: iptv-org/iptv, streams/ca_stingray.m3u
+While enabled, Dial checks the playlist at launch, when switched on and every hour. Offline, it uses the last valid lineup or the bundled directory. Only selecting a station starts its stream.
 https://raw.githubusercontent.com/iptv-org/iptv/refs/heads/master/streams/ca_stingray.m3u
 Settings → Stingray Music turns the entire station group on or off. Dial remembers the switch and preserves individually hidden stations.
 Settings → Twitch controls live Twitch channels without signing out. Use Manage Twitch for account settings and filters.

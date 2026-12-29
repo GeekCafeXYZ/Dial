@@ -490,7 +490,9 @@ let html=try! String(contentsOfFile:"guide.html",encoding:.utf8)
 precondition(html.contains("Discover</button></header>") && html.components(separatedBy:"id=youtubeTV").count==2)
 let header=html.components(separatedBy:"<header>")[1].components(separatedBy:"</header>")[0]
 precondition(header.contains("Settings</button><button id=liveScan disabled>Check live</button><div class=bar "))
-for id in ["liveScan","filter","prev","now","later"] {
+precondition(!header.contains("id=prev") && !header.contains("id=later"))
+precondition(html.contains("header button,header #filter{height:38px}"))
+for id in ["liveScan","filter","now"] {
  let pattern="id="+id+"(?=[ >])"
  precondition(header.range(of:pattern,options:.regularExpression) != nil)
  precondition(try! NSRegularExpression(pattern:pattern).numberOfMatches(in:html,range:NSRange(html.startIndex...,in:html))==1)
@@ -741,3 +743,32 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS tuning changes two rows without rebuilding the guide")
+
+js.evaluateScript(#"""
+{
+ let cached='',step=0
+ function checkRefresh(ok){step++;if(!ok)throw Error('Refresh step '+step+' '+[index,padRow,channels[index]?.name,musicRows.length])}
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('stations:'))cached=s.slice(9)}
+ const host={id:'UC'+'p'.repeat(22),name:'Host',videos:[['ytMusicTest','Sample',600,'10']]}
+ const playlist='#EXTM3U\n#EXTINF:-1,First\nhttps://lotus.stingray.com/a.m3u8'
+ const extra='\n#EXTINF:-1,Second\nhttps://lotus.stingray.com/b.m3u8'
+ boot([host],{musicEnabled:false},[],null,'','auto',stationList)
+ applyMusicDirectory(playlist)
+ checkRefresh(!cached&&!channels.some(c=>c.music))
+ $('musicToggle').onclick()
+ applyMusicDirectory(playlist)
+ checkRefresh(cached===playlist&&musicRows.length===1)
+ const a=musicRows[0]
+ index=padRow=channels.indexOf(a);shown=a.stream;active=true
+ $('settings').open=true
+ let stopped=false
+ const playing=musicPlayer={pause(){stopped=true},removeAttribute(){},load(){},remove(){}}
+ applyMusicDirectory('#EXTM3U'+extra+playlist.slice(7))
+ checkRefresh(channels[index].id===a.id&&channels[index].number===3001&&padRow===index&&musicPlayer===playing&&!stopped)
+ applyMusicDirectory('<html>error</html>')
+ checkRefresh(musicRows.length===2&&musicPlayer===playing)
+ applyMusicDirectory('#EXTM3U'+extra)
+ checkRefresh(stopped&&!musicPlayer&&channels[index].name==='Second')
+}
+"""#)
+print("PASS disabled directory, cached lineup, active station reorder, invalid feed and station removal")

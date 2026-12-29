@@ -372,6 +372,10 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         if s=="youtubeTV" {openTV(host);return}
         if s=="xbox" {openXbox(host);return}
         let d = UserDefaults.standard
+        if host===guideView,s.hasPrefix("stations:"),s.utf8.count<=500009 {
+            d.set(String(s.dropFirst(9)),forKey:"stingrayDirectory")
+            return
+        }
         if s.hasPrefix("channel:") {
             let id=String(s.dropFirst(8))
             if id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil,
@@ -408,7 +412,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         if s == "read" {
             let raw = d.string(forKey:"channels") ?? "[]"
-            let stations=Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
+            let stations=d.string(forKey:"stingrayDirectory") ?? Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
             m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations)",arguments:["stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
         } else if s.first == "[" && s.utf8.count < 15000000 {d.set(s,forKey:"channels")}
     }
