@@ -52,6 +52,7 @@ final class StartupVault {
         try write(Self.key,record.isEmpty ? nil : bytes)
         cached=record
     }
+    func invalidate(){cached=nil}
     func get(_ name:String)throws->Data? {
         var record=try load()
         if let value=record[name]{return value}
@@ -80,8 +81,12 @@ final class StartupVault {
 enum Vault {
     static func contains(_ name:String)async throws->Bool {storage[name] != nil}
     static var storage:[String:Data]=[:]
-    static func get(_ name:String)async throws->Data? {storage[name]}
-    static func put(_ name:String,_ value:Data?)async throws {storage[name]=value}
+    static func get(_ name:String,fresh:Bool=false)async throws->Data? {storage[name]}
+    static var failNextWrite=false
+    static func put(_ name:String,_ value:Data?)async throws {
+        if failNextWrite {failNextWrite=false;throw Problem("Simulated Keychain failure")}
+        storage[name]=value
+    }
 }
 #else
 @globalActor actor KeychainWorker {
@@ -90,8 +95,9 @@ enum Vault {
 @KeychainWorker enum Vault {
     private static let startup=StartupVault(read:read,write:write)
     private static let routine:Set<String>=["client","refresh","twitch.device.v1"]
-    static func get(_ name:String)throws->Data? {
-        try routine.contains(name) ? startup.get(name) : read(name)
+    static func get(_ name:String,fresh:Bool=false)throws->Data? {
+        if fresh {startup.invalidate()}
+        return try routine.contains(name) ? startup.get(name) : read(name)
     }
     static func put(_ name:String,_ data:Data?)throws{
         if routine.contains(name){try startup.put(name,data)}else{try write(name,data)}

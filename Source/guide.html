@@ -334,6 +334,22 @@ main{margin-bottom:15px}
 .colourGuide .row:not(.watchRow) .slot:is(.current,.chosen):not(.padFocus){background-color:color-mix(in srgb,var(--genre) 24%,transparent)}
 .colourGuide .row:not(.watchRow) .slot small{color:color-mix(in srgb,var(--genre) 68%,white)}
 .colourGuide .row .slot:not(.padFocus):hover{background-color:color-mix(in srgb,var(--genre) 30%,transparent)}
+#settings #youtubeCard,#ytCategories{border-color:#ff858566;background:linear-gradient(125deg,#762632dc,#361928f7 72%),#141b2b}
+#youtubeCard #ytManage,#youtubeCard #laterManage{width:100%;border-radius:0;margin:0;border-width:1px 0 0;text-align:left;padding:12px 16px}
+#youtubeCard strong,#ytCategories h2{color:#ffe4e4}
+#youtubeCard button,#ytCategories button{background-color:#ff626224;border-color:#ff9c9c55}
+#settings #youtubeCard #login,#ytCategories button.chosen{background:linear-gradient(#ffc5c5,#ff8d8d);color:#291319}
+#ytCategories{width:min(590px,90vw);max-height:85vh}
+#ytCategories h2{margin:0;overflow-wrap:anywhere}
+#ytFind{width:100%;margin:12px 0}
+#ytList{max-height:51vh;overflow:auto}
+#ytList button{width:100%;display:flex;justify-content:space-between;gap:12px;text-align:left;margin:3px 0}
+#ytList span{color:#ffcece;text-align:right}
+#ipSettings{overflow-y:auto}
+#ipSettings[open]{gap:8px}
+#ipGuideToggle{flex:none;margin:0}
+#ipGuideToggle::after{flex:none}
+#ipUpdated{color:#aae8e3}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -369,12 +385,12 @@ main{margin-bottom:15px}
 <div id=guideSource role=group aria-label="Guide source"><button id=mine>My guide</button><button id=demo>Sample guide</button></div>
 </div>
 </section>
-<section class=settingCard aria-label="YouTube">
+<section class=settingCard id=youtubeCard aria-label="YouTube">
 <div class=settingRow><div class=settingCopy><strong>YouTube</strong><small id=ytConnection>Sync your subscriptions with Google</small></div>
 <div class=accountActions><button class=green id=login>Sign in with Google</button><button id=logout hidden>Sign out</button><button id=cancel hidden>Cancel</button></div></div>
 <p id=signInHelp>Google opens in your browser. Dial requests read-only access to your subscriptions, including private ones.</p>
 <p id=status aria-live=polite></p>
-<button id=laterManage>Manage Watch Later</button>
+<button id=ytManage>Subscription categories</button> <button id=laterManage>Manage Watch Later</button>
 <div id=management hidden>
 <div class=settingRow><div class=settingCopy><strong>In-app unsubscribe</strong><small id=permissionText></small></div>
 <div class=accountActions><button id=permissionButton>Enable with Google</button><button id=stopPermission hidden>Cancel setup</button></div></div>
@@ -400,10 +416,17 @@ main{margin-bottom:15px}
 <details id=hiddenCard ontoggle="if(this.open)hiddenList()"><summary id=hiddenCount><span>Hidden Channels<small>Restore channels to the guide</small></span><span id=hiddenTotal>0</span></summary><div id=hiddenList></div></details>
 </div>
 </dialog>
+<dialog id=ytCategories aria-labelledby=ytTitle>
+<div class=accountActions><h2 id=ytTitle>Subscription categories</h2><button id=ytDone style="margin-left:auto">Done</button></div>
+<small>Choose a channel to change its category in Dial. Automatic uses its video tags.</small>
+<input type=search id=ytFind placeholder="Find a subscription" aria-label="Find a subscription">
+<div id=ytList></div></dialog>
 <dialog id=ipSettings aria-labelledby=ipTitle>
-<div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
+<div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Update guide</button><button id=ipDone>Done</button></div>
 <small>Channels start at 4000. Playlists refresh hourly. Up to 7 days of listings, refreshed every 4 hours. Only HTTPS HLS streams are supported.</small>
 <button class=serviceToggle id=ipHideToggle role=switch aria-checked=false><span>Auto-hide unavailable streams<small>Scan enabled playlists automatically. Stations return when their streams recover.</small></span><span class=ipState id=ipHideState>Off</span></button>
+<button class=serviceToggle id=ipGuideToggle role=switch aria-checked=false><span>Hide channels with unavailable schedules<small>Only after the guide finishes updating. Channels return when listings resume.</small></span><span class=ipState id=ipGuideState>Off</span></button>
+<small id=ipUpdated role=status></small>
 <small id=ipScanStatus hidden></small>
 <input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
 <small role=status id=ipStatus>All playlists are off</small>
@@ -694,7 +717,36 @@ $('ipHideToggle').onclick=()=>{
  }else scanIPTV()
  preferences()
 }
+let ipHideMissing=false,ipReady=false,ipLastUpdate=0,ipPhase='',ipMissing=new Set(),ipCheckAt=Infinity
+function ipGuideLabel(){
+ $('ipGuideToggle').setAttribute?.('aria-checked',String(ipHideMissing))
+ $('ipGuideState').textContent=ipHideMissing?'On':'Off'
+ $('ipRefresh').disabled=!ipSelected.length||ipPhase==='Updating'
+ $('ipUpdated').textContent=(ipPhase?ipPhase+'  ·  ':'')+'Last updated: '+(ipLastUpdate?new Date(ipLastUpdate*1000).toLocaleString():'Never')+(ipMissing.size?'  ·  '+ipMissing.size+' without listings now':'')
+}
+function ipFilter(now=sec()){
+ const before=ipMissing
+ ipMissing=new Set();ipCheckAt=Infinity
+ if(ipReady&&ipHideMissing){
+   for(const c of ipRows){
+     const next=c.schedule.find(([s,e])=>e>now)
+     if(!next||next[0]>now)ipMissing.add(c.id)
+     if(next)ipCheckAt=Math.min(ipCheckAt,next[0]>now?next[0]:next[1])
+   }
+ }
+ ipGuideLabel()
+ if(before.size!==ipMissing.size||[...before].some(id=>!ipMissing.has(id)))guide()
+}
+$('ipGuideToggle').onclick=()=>{ipHideMissing=!ipHideMissing;ipFilter();preferences()}
+function ipFinished(revision,ok,updated){
+ if(revision!==ipRevision)return
+ ipReady=!!ok
+ ipPhase=ipReady?'Complete':ipHideMissing?'Incomplete · schedule filter paused':'Incomplete'
+ if(ipReady&&updated>ipLastUpdate){ipLastUpdate=updated;preferences()}
+ ipFilter()
+}
 function ipStatus(note=''){
+ ipGuideLabel()
  const n=ipSelected.length
  $('ipCount').textContent=n?String(n):'Off'
  $('ipSummary').textContent=n?n+' selected  ·  '+ipRows.length+' channels':'Choose countries and providers'
@@ -919,7 +971,7 @@ function ipGuideEvent(revision,event){
    bar.max=event.total;bar.value=event.done
    ipStatus('Programme guides  ·  '+event.done+' of '+event.total+' mapped channels checked')
  }
- if(event.complete)run.complete=true
+ if(event.complete){run.complete=true;run.failed=event.failed;run.updated=event.updated||0}
 }
 async function collectIPListings(bridge,run,ids,force){
  const revision=run.revision
@@ -945,13 +997,16 @@ async function loadIPGuides(ids,revision,force,regionIDs=[]){
      run.dirty.add(c)
    }
    ipGuidePaint()
+   return data
  })
- const [direct]=await Promise.allSettled([collectIPListings(bridge,run,[...regionIDs,...ids],force),fallback])
+ const [direct,community]=await Promise.allSettled([collectIPListings(bridge,run,[...regionIDs,...ids],force),fallback])
  if(revision!==ipRevision)return ''
  clearTimeout(run.timer)
  bar.hidden=true
  ipGuidePaint()
- return direct.value?'':'  ·  Direct guide download unavailable'
+ const updated=Math.max(run.updated||0,community.value?._updated||0)
+ const ok=direct.value&&run.complete&&!run.failed&&community.status==='fulfilled'&&!community.value?._failed
+ return {ok:ok&&(updated>0||ipRows.some(c=>c.schedule.some(r=>r[1]>sec()))),updated}
 }
 async function savedPlaylist(file,options={}){
  try{return await window.webkit.messageHandlers.iptv.postMessage({action:'playlist',file,...options})}
@@ -975,6 +1030,7 @@ async function refreshIPTV(force,manual=false){
  }
  $('ipProgress').hidden=true
  const revision=++ipRevision
+ ipReady=false;ipPhase=ipSelected.length?"Updating":"";ipFilter()
  ipRequest?.abort()
  for(const f of ipLists.keys())if(!ipSelected.includes(f)){ipLists.delete(f);savedPlaylist(f,{remove:true})}
  if(!force||!ipSelected.length)applyIPTV()
@@ -1031,11 +1087,12 @@ async function refreshIPTV(force,manual=false){
  const ids=[...new Set(ipRows.map(c=>c.tvg).filter(Boolean))]
  const regionIDs=ipRows.map(c=>c.regional).filter(Boolean)
  const warning=errors?'  ·  '+errors+' playlists unavailable or without HTTPS HLS':''
- const note=ids.length||regionIDs.length?await loadIPGuides(ids,revision,manual,regionIDs):''
+ const result=ids.length||regionIDs.length?await loadIPGuides(ids,revision,manual,regionIDs):null
  if(revision!==ipRevision)return
- ipStatus();$('ipStatus').textContent+=warning+note
+ ipFinished(revision,!errors&&result?.ok,result?.updated)
+ ipStatus();$('ipStatus').textContent+=warning
 }
-setInterval(()=>{if(ipSelected.length)refreshIPTV(true)},3600000)
+setInterval(()=>{if(ipSelected.length&&ipPhase!=='Updating')refreshIPTV(true)},3600000)
 function ipDetails(c,t){
  const current=c.schedule.find(([s,e])=>s<=t&&t<e)
  const next=c.schedule.find(([s])=>s>t)
@@ -1222,10 +1279,10 @@ function playMusic(){
  attempt(0)
 }
 
-let twitchEnabled=true,twitchRows=[],twReconnect=false,twConnected=false,twBusy=false,twTimer=null,twDelay=5,twPlaying=false
+let twitchEnabled=true,twitchRows=[],twReconnect=false,twConnected=false,twBusy=false,twTimer=null,twDelay=5,twPlaying=false,twRetry=null
 const twitchCall=(op,extra={})=>window.webkit.messageHandlers.twitch.postMessage({op,...extra})
 $('twManage').onclick=()=>{
- if(!twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction('status')
+ if((!twitchEnabled||!twConnected)&&twTimer===null&&window.webkit.messageHandlers.twitch)twitchAction('status')
  $('twSettings').showModal()
  if(padUsing)padMark($('twDone'))
 }
@@ -1312,6 +1369,10 @@ async function twitchAction(op){
  status.textContent=data.name+' · '+next.length+' live on Twitch · Updated '+fmt(sec())+(data.warning||'')
  }catch(e){
  if(op==='poll')twTimer=null
+ if(op==='status'&&twitchEnabled&&!twConnected&&!twRetry)twRetry=setTimeout(()=>{
+   twRetry=null
+   if(twitchEnabled&&!twConnected&&twTimer===null)twitchAction('status')
+ },120000)
  status.textContent=e.message||String(e)
  }finally{twBusy=false;twitchUI()}
 }
@@ -1710,7 +1771,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,ytCategories,ipHideMissing,ipLastUpdate,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 function numberBlocked(){
@@ -1888,7 +1949,8 @@ async function recoverMissing(api,list){
  return recovered
 }
 
-function visible(c){return !hiddenIds.has(ownerId(c))&&!(c.iptv&&ipHidden.has(c.resumeKey||c.id))}
+function visible(c){return !(c.iptv&&ipMissing.has(c.id))&&manuallyVisible(c)}
+function manuallyVisible(c){return !hiddenIds.has(ownerId(c))&&!(c.iptv&&ipHidden.has(c.resumeKey||c.id))}
 function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
@@ -1899,7 +1961,7 @@ function refreshTools(){
  $('hiddenTotal').textContent=String(hiddenRows().length)
 }
 function hiddenRows(){
- return [...channels.filter(c=>(c.music||c.iptv||!c.stream)&&!visible(c)),...[...hiddenIds].filter(id=>id.startsWith('twitch:')).map(id=>({id,name:'Twitch · '+id.slice(7)}))]
+ return [...channels.filter(c=>(c.music||c.iptv||!c.stream)&&!manuallyVisible(c)),...[...hiddenIds].filter(id=>id.startsWith('twitch:')).map(id=>({id,name:'Twitch · '+id.slice(7)}))]
 }
 function hiddenList(){
  let box=$('hiddenList');box.replaceChildren()
@@ -2024,9 +2086,10 @@ function padAction(k){
  if(tvOpen||xboxOpen)return
  padUsing=true
  if(submitting)return
- const modal=$('ipSettings').open?$('ipSettings'):$('twSettings').open?$('twSettings'):$('laterBox').open?$('laterBox'):$('settings'),wide=document.body.classList.contains('wide')
+ const modal=$('ytCategories').open?$('ytCategories'):$('ipSettings').open?$('ipSettings'):$('twSettings').open?$('twSettings'):$('laterBox').open?$('laterBox'):$('settings'),wide=document.body.classList.contains('wide')
  const step=['up','left','pageUp'].includes(k)?-1:1
  if(modal.open){
+ if(modal===$('ytCategories')&&(k==='back'||k==='account')){ytBack();return}
  if(modal===$('laterBox')&&importingLater)return
  if((modal===$('ipSettings')||modal===$('twSettings')||modal===$('laterBox'))&&(k==='back'||k==='account')){modal.close();return}
  if(k==='back'||k==='account'){modal.close();padMark($('accountButton'));return}
@@ -2212,7 +2275,55 @@ const genreHints=[
  ['People & Blogs',/\b(vlogs?|podcast|life update|day in my life|interview)\b/i]
 ]
 const genreCache=new WeakMap()
+const ytChoices=categoryOrder.slice(4)
+let ytCategories={},ytEditing=null
+function ytSet(id,label){
+ if(ytChoices.includes(label))ytCategories[id]=label
+ else delete ytCategories[id]
+ preferences();guide()
+}
+function ytMenu(focusID){
+ const box=$('ytList'),q=$('ytFind').value.trim().toLowerCase()
+ box.replaceChildren()
+ $('ytTitle').textContent='Subscription categories'
+ $('ytFind').hidden=false;$('ytDone').textContent='Done'
+ box.scrollTop=0
+ let focus
+ for(const c of saved.filter(c=>c.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name))){
+   const b=el(box,'button','',c.name)
+   el(b,'span','',ytCategories[c.id]||'Auto · '+genres(c).join(', '))
+   if(c.id===focusID)focus=b
+   b.onclick=()=>{
+     ytEditing=c
+     $('ytTitle').textContent=c.name
+     $('ytFind').hidden=true;$('ytDone').textContent='Back'
+     box.replaceChildren();box.scrollTop=0
+     for(const label of ['',...ytChoices]){
+       const on=(ytCategories[c.id]||'')===label
+       const item=el(box,'button',on?'chosen':'',(on?'✓  ':'')+(label||'Automatic'))
+       item.onclick=()=>{ytSet(c.id,label);ytBack()}
+       if(on&&padUsing)padMark(item)
+     }
+   }
+ }
+ if(!box.children.length)el(box,'p','',saved.length?'No matching subscriptions.':'Sync your YouTube subscriptions first.')
+ if(focus&&padUsing)padMark(focus)
+ else focus?.scrollIntoView?.({block:'nearest'})
+}
+function ytBack(){
+ if(!ytEditing){$('ytCategories').close();return}
+ const id=ytEditing.id;ytEditing=null;ytMenu(id)
+}
+$('ytManage').onclick=()=>{
+ ytEditing=null;$('ytFind').value='';ytMenu();$('ytCategories').showModal()
+ if(padUsing)padMark($('ytList').querySelector('button')||$('ytDone'))
+}
+$('ytFind').oninput=()=>ytMenu()
+$('ytDone').onclick=ytBack
+$('ytCategories').oncancel=e=>{if(ytEditing){e.preventDefault();ytBack()}}
+$('ytCategories').onclose=()=>{if(padUsing)padMark($('ytManage'))}
 function genres(c){
+ if(!c.iptv&&!c.stream&&ytChoices.includes(ytCategories[c.id]))return [ytCategories[c.id]]
  if(genreCache.has(c))return genreCache.get(c)
  if(c.iptv){
    const labels=ipGenres(c)
@@ -2606,6 +2717,7 @@ function tune(i,v=null){
 }
 function onYouTubeIframeAPIReady(){if(active&&!pageOpen&&!twPlaying&&!musicPlayer)tune(index,replay?shown:null)}
 function tick(){
+ if(sec()>=ipCheckAt){ipFilter();ipStatus()}
  let t=sec();if($('clock').textContent!==fmt(t))$('clock').textContent=fmt(t)
  if(t>=newChange){
  rebuildNew()
@@ -2654,6 +2766,7 @@ function watch(i,v=null){
 function setCinema(enabled){
  if(enabled){
   if($('ipSettings').open)$('ipSettings').close()
+  if($('ytCategories').open)$('ytCategories').close()
   if($('twSettings').open)$('twSettings').close()
   if($('settings').open)$('settings').close()
   document.activeElement?.blur()
@@ -2862,6 +2975,10 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
 }
 function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={}){
  ipCatalog=catalog
+ ytCategories=Object.fromEntries(Object.entries(prefs.ytCategories||{}).filter(([id,label])=>/^UC[\w-]+$/.test(id)&&ytChoices.includes(label)))
+ ipHideMissing=prefs.ipHideMissing===true
+ ipLastUpdate=Number.isFinite(prefs.ipLastUpdate)?prefs.ipLastUpdate:0
+ ipGuideLabel()
  categoryColours=prefs.categoryColours!==false
  colourSetting()
  twitchEnabled=prefs.twitchEnabled!==false;twitchUI()

@@ -1008,3 +1008,49 @@ precondition(html.contains(".colourGuide #categoryTabs button::before") && html.
 precondition(html.contains("<span>Colour categories</span>") && html.contains(".settingRow strong,#categoryColours>span:first-child"))
 precondition(html.contains("id=ipManage><span>IPTV-ORG") && !source.contains("'IPTV-ORG'"))
 print("PASS IPTV guide labels, Settings attribution, matching preference typography and no station bar")
+js.evaluateScript(#"""
+let versionChecks=false
+async function checkVersion(){
+ const t=sec(),sub={name:'Channel',id:'UCdemo',videos:[['video','Game',100,20]]}
+ let stored
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('prefs:'))stored=JSON.parse(s.slice(6))}
+ channels=saved=[sub];category=allCategory;index=0
+ const original=genres(sub).join()
+ ytSet(sub.id,'News')
+ assert(stored.ytCategories[sub.id]==='News'&&guideGenre(sub)==='News'&&categoryCounts().get('News')===1)
+ ytSet(sub.id,'')
+ assert(!stored.ytCategories[sub.id]&&genres(sub).join()===original)
+ const station=id=>({id,name:id,tvg:id,iptv:true,stream:{},videos:[],schedule:[]})
+ const a=station('one'),b=station('two')
+ ipRows=[a,b];channels=[sub,a,b];ipSelected=['ca.m3u'];ipLastUpdate=0;ipReady=false;ipHideMissing=false
+ $('ipGuideToggle').onclick()
+ assert(stored.ipHideMissing&&visible(b))
+ let finish
+ window.webkit.messageHandlers.iptv={postMessage:m=>{
+   assert(m.force)
+   if(m.action==='community')return new Promise(resolve=>finish=resolve)
+   return Promise.resolve({finished:true,success:true,events:[{id:a.id,rows:[[t-60,t+600,'Show']]},{complete:true,updated:t}]})
+ }}
+ $('ipProgress').removeAttribute=()=>{}
+ const rev=++ipRevision
+ const download=loadIPGuides([a.id,b.id],rev,true)
+ await Promise.resolve()
+ assert(visible(b)&&!ipLastUpdate)
+ finish({two:[[t+30,t+500,'Next']]})
+ const result=await download
+ ipFinished(rev-1,true,t)
+ assert(visible(b)&&!ipLastUpdate)
+ ipFinished(rev,result.ok,result.updated)
+ assert(!visible(b)&&visible(a)&&stored.ipLastUpdate===t&&!hiddenRows().includes(b))
+ ipFilter(t+30);assert(visible(b))
+ ipFinished(rev,false,t+60)
+ assert(visible(b)&&ipLastUpdate===t&&!ipReady)
+ ipFinished(rev,true,t)
+ $('ipGuideToggle').onclick()
+ assert(visible(b)&&!stored.ipHideMissing)
+ versionChecks=true
+}
+checkVersion().catch(e=>{versionChecks=String(e)+' '+e.stack})
+"""#)
+guard js.evaluateScript("versionChecks===true")!.toBool() else {print(js.evaluateScript("String(versionChecks)")!.toString()!);exit(1)}
+print("PASS local category overrides, automatic reset, manual guide download, delayed and stale results, schedule filtering, return, timestamp and failure recovery")

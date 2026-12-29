@@ -66,6 +66,8 @@ actor IPTVGuides {
     static let sources = ["https://epg.kanya.io/us/guide.xml.gz","https://epg.kanya.io/ke/guide.xml.gz","https://broadcastatlas.com/guide.xml.gz"]
     private var cached: [String:[Airing]] = [:]
     private var expires = Date.distantPast
+    private var lastDownload = Date.distantPast
+    private var failed = false
     private var pending: Task<[String:[Airing]],Never>?
     static func read(_ url:URL, now:Int) -> [String:[Airing]] {
         guard let file = gzopen(url.path,"rb") else { return [:] }
@@ -105,12 +107,13 @@ actor IPTVGuides {
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         return root
     }
-    func schedule(for ids:[String], force:Bool) async -> [String:[[Any]]] {
+    func schedule(for ids:[String], force:Bool) async -> [String:Any] {
         let file = try? Self.cacheDirectory().appendingPathComponent("community.json")
         if cached.isEmpty,let file,let data=try? Data(contentsOf:file),
            let old=try? JSONDecoder().decode([String:[Airing]].self,from:data) {
             cached=old
             if ids.allSatisfy({cached[$0] != nil}),let modified=try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
+                lastDownload=modified
                 expires=modified.addingTimeInterval(14400)
             }
         }
@@ -120,7 +123,9 @@ actor IPTVGuides {
             pending = job
             let fresh = await job.value
             pending = nil
+            failed=fresh.isEmpty
             if !fresh.isEmpty {
+                lastDownload=Date()
                 cached.merge(fresh) { _,new in new }
                 let selected = Set(ids)
                 if let file,let data=try? JSONEncoder().encode(cached.filter{selected.contains($0.key)}) {
@@ -129,7 +134,7 @@ actor IPTVGuides {
             }
             expires = Date().addingTimeInterval(fresh.isEmpty ? 900 : 14400)
         }
-        var output: [String:[[Any]]] = [:]
+        var output: [String:Any] = ["_failed":failed,"_updated":lastDownload.timeIntervalSince1970]
         let now = Int(Date().timeIntervalSince1970)
         for id in ids {
             guard let rows = cached[id] else { continue }

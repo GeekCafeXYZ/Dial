@@ -2,7 +2,7 @@
 import Foundation
 typealias SimulatedYouTube = FakeTwitch
 final class FakeTwitch:URLProtocol {
-    static var polls=0
+    static var polls=0,denyListing=false
     override class func canInit(with request:URLRequest)->Bool {true}
     override class func canonicalRequest(for request:URLRequest)->URLRequest {request}
     override func stopLoading(){}
@@ -15,15 +15,17 @@ final class FakeTwitch:URLProtocol {
         case "/oauth2/device": obj=["user_code":"EXAMPLE","device_code":"test-only","expires_in":900,"interval":5]
         case "/oauth2/token":
             Self.polls+=1
-            if Self.polls>3 {status=400}
+            if Self.polls>5 {status=400;obj=["message":"Invalid refresh token"]}
+            else if Self.polls==5 {status=403}
             else if Self.polls==1 {status=400;obj=["message":"authorization_pending"]}
             else {obj=["access_token":"access"+String(Self.polls),"refresh_token":"refresh"+String(Self.polls)]}
         case "/oauth2/validate":
-            if Self.polls>3 || request.value(forHTTPHeaderField:"Authorization")=="Bearer access2"{status=401}
+            if Self.polls>4 || request.value(forHTTPHeaderField:"Authorization")=="Bearer access2"{status=401}
             else{obj=["user_id":"42","client_id":"exampleclient","scopes":["user:read:follows","user:read:subscriptions"]]}
         case "/helix/streams/followed":
+            if Self.denyListing {Self.denyListing=false;status=401;break}
             precondition(request.value(forHTTPHeaderField:"Client-Id")=="exampleclient")
-            precondition(request.value(forHTTPHeaderField:"Authorization")=="Bearer access3")
+            precondition(request.value(forHTTPHeaderField:"Authorization")=="Bearer access"+String(Self.polls))
             if url.query!.contains("after=next"){obj=["data":[row("2"),row("1")]]}
             else{obj=["data":[row("1")],"pagination":["cursor":"next"]]}
         case "/helix/users":
@@ -57,6 +59,10 @@ final class FakeTwitch:URLProtocol {
     precondition(pending["connected"]==nil)
     let success=try await twitch.handle(["op":"poll"])
     precondition(success["connected"] as? Bool==true)
+    Vault.failNextWrite=true
+    do { _=try await twitch.handle(["op":"live"]);preconditionFailure() }
+    catch {precondition(String(describing:error).contains("Simulated Keychain failure"))}
+    precondition(FakeTwitch.polls==3)
     let streams=try await twitch.handle(["op":"live"])
     precondition((streams["streams"] as! [Twitch.JSON]).count==2)
     let rows=streams["streams"] as! [Twitch.JSON]
@@ -66,7 +72,13 @@ final class FakeTwitch:URLProtocol {
     let paid=filtered["streams"] as! [Twitch.JSON]
     precondition(paid[0]["icon"] as? String=="https://example.org/a.png" && paid[1]["icon"]==nil)
     precondition(names==["test1","test3"] && FakeTwitch.polls==3)
-    FakeTwitch.polls=4
+    FakeTwitch.denyListing=true
+    _=try await twitch.handle(["op":"live","paid":true,"extra":"test3"])
+    precondition(FakeTwitch.polls==4)
+    FakeTwitch.denyListing=true
+    do { _=try await twitch.handle(["op":"live"]);preconditionFailure() }
+    catch {precondition(String(describing:error).contains("retry automatically"))}
+    precondition(FakeTwitch.polls==5)
     let expired=try await twitch.handle(["op":"live"])
     precondition(expired["reconnect"] as? Bool==true)
     _=try await twitch.handle(["op":"cancel"])

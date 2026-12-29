@@ -1,6 +1,11 @@
-Dial 0.9.49 • Apple silicon Mac
+Dial 1.0.0 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
+
+SETTINGS IN 1.0.0
+YouTube → Subscription categories lets you search your subscriptions and assign a guide category on this Mac. Automatic restores video-based categories. This does not change YouTube.
+IPTV-ORG → Update guide refreshes playlists and programme data. Last updated shows the last successful data update. Hide channels with unavailable schedules is off by default. It takes effect after the guide finishes, pauses during incomplete updates and restores stations as programmes start. Stream checks and manual hides are separate.
+Twitch automatically retries temporary renewal failures and checks Keychain for newer credentials before renewing. Invalid or revoked refresh tokens still require activation.
 
 ONE-TIME DEVELOPER SETUP
 1. Create a project called Dial at https://console.cloud.google.com/projectcreate and select it in the project selector.
@@ -143,7 +148,7 @@ For repeat local builds, provide the same valid signing identity with DIAL_SIGN_
 IPTV-ORG
 Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
 Channels start at 4000 in subscription order. The IPTV guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
-Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Refresh requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
+Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Update guide requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
 Dial stores playlists and schedules locally in ~/Library/Application Support/ca.dforward.dial/EPG. Cached listings are refreshed every four hours while Dial runs. Direct requests reveal the requested channel and date and your IP address to the provider. Switching off a playlist stops new requests for channels exclusive to it.
 https://github.com/iptv-org/iptv/tree/master/streams
 https://github.com/iptv-org/epg/blob/master/GUIDES.md

@@ -81,7 +81,7 @@ function regionalRows(xml,region,wanted,now){
  parser.write(xml).close()
  return rows
 }
-async function regionalGuides(ids,cache,now,force){
+async function regionalGuides(ids,cache,now,force,report){
  const regions=new Map()
  for(const id of ids){
    if(!/^PlutoTV\/[a-z]{2}#[a-f0-9]{24}$/.test(id))continue
@@ -100,12 +100,13 @@ async function regionalGuides(ids,cache,now,force){
    try{
      const {data}=await require('axios').get('https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/'+region+'.xml',
        {timeout:25000,responseType:'text',maxContentLength:96*1024*1024})
+     report.updated=now
      for(const [id,rows] of regionalRows(data,region,wanted,now)){
        rows.sort((a,b)=>a[0]-b[0])
        cache.set(id,{time:now,rows})
        emit({id,rows})
      }
-   }catch{ /* Keep the previous regional schedule and try channel mappings below. */ }
+   }catch{report.failed=true}
  }
  return regions.size
 }
@@ -127,7 +128,8 @@ async function run({ids,force}){
  }
  let done=0,lastSave=Date.now()
  const unique=[...new Set(ids)]
- if(await regionalGuides(unique,cache,now,force))save()
+ const report={updated:0,failed:false}
+ if(await regionalGuides(unique,cache,now,force,report))save()
  for(const id of unique){
    const list=sources(id)
    if(!list.length)continue
@@ -159,6 +161,7 @@ async function run({ids,force}){
        }
        break
      }
+     if(rows.length)report.updated=now
      const merged=new Map()
      for(const r of [...old,...rows])if(r[1]>now-3600&&r[0]<now+7*86400)merged.set(r[0],r)
      const sorted=[...merged.values()].sort((a,b)=>a[0]-b[0])
@@ -170,7 +173,7 @@ async function run({ids,force}){
  }
  await Promise.all([work(),work(),work()])
  save()
- emit({done,total,complete:true})
+ emit({done,total,complete:true,...report})
 }
 if(require.main===module){
  const request=JSON.parse(fs.readFileSync(0,'utf8'))

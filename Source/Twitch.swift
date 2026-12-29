@@ -13,17 +13,33 @@ import WebKit
     private var photos = [String:(url:String,expires:Date)]()
     private var session:URLSession
     init(session:URLSession = .shared){self.session=session}
-    private struct Login:Codable {
+    private struct Login:Codable,Equatable {
         var client:String, access:String, refresh:String
     }
-    private func login() async throws -> Login? {
-        guard let data=try await Vault.get(vaultKey) else{return nil}
+    // A rotated device refresh token is single use. Retry a failed Keychain write
+    // before sending another request, unless another copy changed the login.
+    private var unsaved:(previous:Login?,next:Login)?
+    private func login(fresh:Bool=false) async throws -> Login? {
+        if let change=unsaved {
+            let bytes=try await Vault.get(vaultKey,fresh:true)
+            let current=try bytes.map{try JSONDecoder().decode(Login.self,from:$0)}
+            if current==change.previous {
+                try await Vault.put(vaultKey,JSONEncoder().encode(change.next))
+                unsaved=nil
+                return change.next
+            }
+            unsaved=nil
+            return current
+        }
+        guard let data=try await Vault.get(vaultKey,fresh:fresh) else{return nil}
         return try JSONDecoder().decode(Login.self,from:data)
     }
-    private func save(_ response:JSON,client:String) async throws -> Login {
+    private func save(_ response:JSON,client:String,previous:Login?) async throws -> Login {
         guard let a=response["access_token"] as? String,let r=response["refresh_token"] as? String,!a.isEmpty,!r.isEmpty else{throw Problem("Reconnect Twitch to continue.")}
         let tokens=Login(client:client,access:a,refresh:r)
+        unsaved=(previous,tokens)
         try await Vault.put(vaultKey,JSONEncoder().encode(tokens))
+        unsaved=nil
         return tokens
     }
     private struct HTTP:Error {let code:Int;let stage:String;let message:String}
@@ -53,14 +69,20 @@ import WebKit
         return info
     }
     private func live(_ input:JSON) async throws -> JSON {
-        guard var token=try await login() else{throw Problem("Connect your Twitch account.")}
-        var info:JSON
-        do {info=try await validate(token)}
-        catch let e as HTTP where e.code==401 {
-            let response=try await request(auth+"token",["client_id":token.client,"grant_type":"refresh_token","refresh_token":token.refresh],post:true)
-            token=try await save(response,client:token.client)
-            info=try await validate(token)
+        guard let token=try await login() else{throw Problem("Connect your Twitch account.")}
+        do {return try await listings(input,token)}
+        catch let error as HTTP where error.code==401 {
+            // Recheck the shared item before consuming a one-time token.
+            guard var latest=try await login(fresh:true) else{throw Problem("Connect your Twitch account.")}
+            if latest==token {
+                let response=try await request(auth+"token",["client_id":token.client,"grant_type":"refresh_token","refresh_token":token.refresh],post:true)
+                latest=try await save(response,client:token.client,previous:token)
+            }
+            return try await listings(input,latest)
         }
+    }
+    private func listings(_ input:JSON,_ token:Login) async throws -> JSON {
+        let info=try await validate(token)
         guard let id=info["user_id"] as? String else{throw Problem("Reconnect Twitch.")}
         let paid=input["paid"] as? Bool == true
         let names=Set((input["extra"] as? String ?? "").lowercased().split(whereSeparator:{$0.isWhitespace || $0==","}).map{String($0).trimmingCharacters(in:CharacterSet(charactersIn:"@"))})
@@ -139,8 +161,9 @@ import WebKit
             case "poll":
                 guard let p=pending,p.until>Date() else{throw Problem("Twitch code expired. Connect again.")}
                 do {
+                    let previous=try await login()
                     let response=try await request(auth+"token",["client_id":p.client,"device_code":p.code,"scopes":scopes,"grant_type":"urn:ietf:params:oauth:grant-type:device_code"],post:true)
-                    _=try await save(response,client:p.client)
+                    _=try await save(response,client:p.client,previous:previous)
                     pending=nil
                     return ["connected":true]
                 } catch let e as HTTP where e.message=="authorization_pending" || e.message=="slow_down" {
@@ -151,14 +174,17 @@ import WebKit
                 pending=nil
                 return [:]
             case "disconnect":
-                try await Vault.put(vaultKey,nil);pending=nil;photos.removeAll()
+                try await Vault.put(vaultKey,nil);unsaved=nil;pending=nil;photos.removeAll()
                 defaults.removeObject(forKey:"twitchExtra");defaults.removeObject(forKey:"twitchPaid")
                 return [:]
             default:throw Problem("Unknown Twitch action.")
             }
         } catch let e as HTTP {
-            if input["op"] as? String=="live",e.stage=="token",[400,401,403].contains(e.code) {
-                return ["reconnect":true]
+            if input["op"] as? String=="live",e.stage=="token" {
+                if [400,401].contains(e.code),e.message.lowercased().contains("invalid refresh token") {
+                    return ["reconnect":true]
+                }
+                throw Problem("Twitch renewal failed (HTTP \(e.code)). Dial will retry automatically.")
             }
             if e.code==429 {throw Problem("Twitch rate limit reached. Try again later.")}
             if e.code==401 || e.code==403 {throw Problem("Twitch authorization failed. Check the public Client ID or reconnect.")}
