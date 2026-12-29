@@ -1,50 +1,71 @@
 const assert = require('node:assert/strict')
 const vm = require('node:vm')
-const source = require('node:fs').readFileSync(__dirname + '/AdultPlayback.js','utf8')
-let tick, metadata, calls = 0, styled = false
-const video = {controls:true, paused:true, querySelector:()=>null,
-  setAttribute(){styled=true},readyState:0,duration:NaN,currentTime:0,
-  play() { return ++calls === 1 ? Promise.reject(Error('loading')) : Promise.resolve() }}
-const context = {
-  location:{pathname:'/embed/test'},
-  setInterval(fn){tick=fn},
-  MutationObserver:class {observe(){}},
-  document:{
-    documentElement:{setAttribute(){}},
-    createElement(){return {}},
-    head:{appendChild(){}},
-    addEventListener(name,fn){if(name==='loadedmetadata')metadata=fn},
-    querySelector(){return video}
+const fs = require('node:fs')
+const source = fs.readFileSync(__dirname + '/AdultPlayback.js','utf8')
+const host = fs.readFileSync(__dirname + '/main.swift','utf8')
+assert.match(host,/adultPlayer \? \.page : \.defaultClient/)
+assert.match(host,/embed\/".*autoplay=1/)
+
+function fixture(pathname='/embed/test') {
+  const events = {}
+  const state = {time:0,video:null,window:{}}
+  const context = {
+    location:{pathname},window:state.window,performance:{now:()=>state.time},
+    setInterval(fn){state.tick=()=>{state.time+=500;fn()}},
+    document:{
+      createElement(){return {}},
+      head:{appendChild(style){state.css=style.textContent}},
+      addEventListener(name,fn){events[name]=fn},
+      querySelector(selector){assert.match(selector,/^#player /);return state.video}
+    }
   }
+  vm.runInNewContext(source+'(45,600)',context)
+  state.events=events
+  return state
 }
 async function test(){
-  vm.runInNewContext(source+'(45,600)',context)
-  tick()
-  assert.equal(calls,0)
-  assert.equal(styled,false)
-  video.src='blob:test'
-  tick()
+  assert.equal(fixture('/verify').css,undefined)
+  const f=fixture()
+  for(const name of ['mgp_controls','mgp_topBar','mgp_play','mgp_qualitiesMenu'])
+    assert.ok(f.css.includes('.'+name))
+  f.tick()
+  let calls=0
+  const video={controls:true,paused:true,readyState:0,currentTime:0,duration:NaN}
+  f.video=video
+  f.window.MGP={players:{player:{
+    play(){
+      calls++
+      if(calls===1)return Promise.reject(Error('initializing'))
+      video.currentSrc='blob:test'
+      video.paused=false
+    },
+    pause(){video.paused=true}
+  }}}
+  f.tick()
   assert.equal(calls,1)
-  await new Promise(resolve=>setImmediate(resolve))
-  tick()
+  assert.equal(video.controls,false)
+  for(let i=0;i<5;i++)f.tick()
   assert.equal(calls,2)
-  video.readyState=2
-  video.paused=false
+  video.readyState=3
   video.duration=30
-  metadata()
+  f.events.playing()
   assert.equal(video.currentTime,0)
   video.duration=600
-  metadata()
+  f.events.durationchange()
   assert.equal(video.currentTime,45)
   video.currentTime=55
-  tick()
+  f.tick()
   assert.equal(video.currentTime,55)
-  assert.equal(calls,2)
-  assert.equal(styled,true)
-  video.paused=true
-  await new Promise(resolve=>setImmediate(resolve))
-  tick()
-  assert.equal(calls,2)
-  console.log('PASS delayed source, autoplay retry, provider styling after start, scheduled seek and manual pause')
+  await f.window.dialTogglePlayback()
+  for(let i=0;i<8;i++)f.tick()
+  assert.equal(video.paused,true)
+  await f.window.dialTogglePlayback()
+  assert.equal(video.paused,false)
+  assert.equal(calls,3)
+  const native=fixture()
+  native.video={paused:true,src:'blob:test',play(){this.paused=false}}
+  native.tick()
+  assert.equal(native.video.paused,false)
+  console.log('PASS provider startup without a source, retry, controls, offset, manual pause, resume, native fallback and verification isolation')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

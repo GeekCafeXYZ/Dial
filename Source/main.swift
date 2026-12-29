@@ -263,12 +263,8 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     private func watchMessage(_ data:[String:Any],_ host:WKWebView){
         if data["toggleAdult"] as? Bool == true,adultPlayer,let page=watchPage {
             page.callAsyncJavaScript("""
-                const video=document.querySelector('video')
-                if(!video || video.error || video.networkState===3)return false
-                if(video.paused)await video.play()
-                else video.pause()
-                return true
-                """,arguments:[:],in:nil,in:.defaultClient){ [weak self,weak page] result in
+                return await window.dialTogglePlayback?.()
+                """,arguments:[:],in:nil,in:.page){ [weak self,weak page] result in
                     guard let self,let page,self.watchPage===page,let request=self.adultRequest else{return}
                     if case .success(let playing)=result,playing as? Bool==true{return}
                     page.load(request)
@@ -285,7 +281,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         var destination:URL?
         let adult=data["adultKey"] as? String
         if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
-            destination=URL(string:"https://www.pornhub.com/embed/"+key)
+            destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
@@ -312,7 +308,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                         script=source+"(\(offset),\(data["length"] as? Int ?? 0))"
                     }
                 }
-                let style=WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
+                let style=WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:adultPlayer ? .page : .defaultClient)
                 config.userContentController.addUserScript(style)
                 let page=WKWebView(frame:.zero,configuration:config)
                 page.navigationDelegate=self
@@ -325,9 +321,30 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             if adultPlayer,let page=watchPage {
                 DispatchQueue.main.asyncAfter(deadline:.now()+12){ [weak self,weak host,weak page] in
                     guard let self,let page,self.watchPage===page else{return}
-                    page.evaluateJavaScript("Array.from(document.querySelectorAll('video')).some(v=>v.currentTime>0 || (!v.paused && v.readyState>=2))"){ [weak self,weak page,weak host] value,_ in
-                        guard let page,self?.watchPage===page,value as? Bool != true else{return}
-                        host?.evaluateJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent='Press Play / Pause to retry or use Open site in Settings to check access.'")
+                    page.callAsyncJavaScript("""
+                        const v=document.querySelector('#player .mgp_videoWrapper video, #player video')
+                        if(v && (v.currentTime>0 || (!v.paused && v.readyState>=2)))return 'playing'
+                        if(!location.pathname.startsWith('/embed/'))return 'access'
+                        if(typeof window.dialTogglePlayback!=='function')return 'script'
+                        if(!v)return 'player'
+                        if(v.error)return 'media'
+                        if(!v.currentSrc && !v.src)return 'source'
+                        return v.paused ? 'paused' : 'buffering'
+                        """,arguments:[:],in:nil,in:.page){ [weak self,weak page,weak host] result in
+                        guard let page,self?.watchPage===page else{return}
+                        let reason:String
+                        switch (try? result.get()) as? String {
+                        case "playing":return
+                        case "access":reason="Check site access using Open site in Settings."
+                        case "script":reason="Playback controls did not initialize."
+                        case "player":reason="The site did not load its player."
+                        case "media":reason="The video could not be decoded or loaded."
+                        case "source":reason="The player has no video source."
+                        case "paused":reason="Playback is paused."
+                        default:reason="Waiting for the video to load."
+                        }
+                        host?.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
+                            arguments:["message":reason+" Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
                     }
                 }
             }
