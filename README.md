@@ -3,9 +3,11 @@
 A full-screen TV guide for Apple silicon Macs running macOS 14 or later. Tune into scheduled YouTube videos, jump to the current point in a show, restart a video, or browse live channels with a controller. Dial also supports Twitch, Xbox Remote Play and optional Stingray stations.
 
 <img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 52 35 AM" src="https://github.com/user-attachments/assets/1c2a06b0-3a2f-47c6-8ff5-1c848dab4bf2" />
-||Turn your YouTube Subs into live TV Channels
+
+> Turn your YouTube Subs into live TV Channels
 <img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 54 50 AM" src="https://github.com/user-attachments/assets/36091186-43ff-4299-b1d5-970a4eca8d69" />
-||Youtube and Twitch livestreams show up as channels you can tune into
+
+> Youtube and Twitch livestreams show up as channels you can tune into
 <img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 58 09 AM" src="https://github.com/user-attachments/assets/2493a6b9-3cdd-4b06-955b-892419927ef5" />
 <img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 59 07 AM" src="https://github.com/user-attachments/assets/a442e680-ffa1-432d-a026-57967b9e2a2c" />
 
