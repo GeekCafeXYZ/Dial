@@ -14,7 +14,7 @@ enum TVPage:Equatable {
     var url:URL {
         switch self {
         case .discover:return URL(string:"https://www.youtube.com/tv")!
-        case .creator(let id):return URL(string:"https://www.youtube.com/channel/"+id)!
+        case .creator(let id):return URL(string:"https://www.youtube.com/tv#/browse?c="+id)!
         case .adult(let slug):return URL(string:"https://www.pornhub.com/channels/"+slug)!
         }
     }
@@ -38,13 +38,13 @@ enum TVPage:Equatable {
         window=host.window
         let config=WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback=[]
-        if page.isAdult {config.websiteDataStore = .nonPersistent()}
+        if page.isAdult {config.websiteDataStore = AdultListings.store}
         else if #available(macOS 14.0,*) {
             config.websiteDataStore=WKWebsiteDataStore(forIdentifier:UUID(uuidString:"2F0E0D66-318F-44A2-BF75-0FEA4753D7D9")!)
         }
         web=WKWebView(frame:host.bounds,configuration:config)
         super.init()
-        if page == .discover {web.customUserAgent="Mozilla/5.0 (SMART-TV; LINUX; Tizen 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 TV Safari/537.36"}
+        if !page.isAdult {web.customUserAgent="Mozilla/5.0 (SMART-TV; LINUX; Tizen 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 TV Safari/537.36"}
         web.navigationDelegate=self
         container.frame=host.bounds
         container.autoresizingMask=[.width,.height]
@@ -86,7 +86,7 @@ enum TVPage:Equatable {
     ]
     func control(_ action:String){
         if action=="wide" || action=="account" {close();return}
-        if page != .discover {
+        if page.isAdult {
             if action=="back" {if web.canGoBack {_=web.goBack()}else{close()};return}
             if ["up","down","left","right","select"].contains(action){
                 web.callAsyncJavaScript("""

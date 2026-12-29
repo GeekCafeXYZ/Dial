@@ -41,7 +41,9 @@ Channels 3–13 loop videos uploaded in the past seven days by your visible YouT
 
 Tap **View/Options** for the channel dialer or hold it for Settings. Use the D-pad and A to enter digits, then select Go. X deletes a digit, Y tunes and B cancels.
 
-**View channel** opens the current YouTube creator in Dial’s Discover browser. Optional adult channel shortcuts are off by default. Adults can enable them in Settings and add a Pornhub channel by name or URL. Numbers 9001–9999 open individual channel pages in a separate temporary session. Channel names are stored locally and visible in the guide while enabled.
+**View channel** opens the selected creator in the YouTube TV interface with the same remote controls as Discover.
+
+Optional **Adult channels** are off by default. Adults can add a Pornhub channel name or URL in Settings. Dial builds schedules at 9001–9999 from up to 30 publicly listed videos per channel. The guide refreshes hourly. Channel names and numbers are saved locally, while video listings and the separate browsing session stay in memory. Use **Open site** for site verification if required. Availability and embedded playback depend on the provider.
 
 ## Updates
 

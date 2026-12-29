@@ -1,10 +1,11 @@
-Dial 1.0.5 • Apple silicon Mac
+Dial 1.0.6 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
 CHANNEL SHORTCUTS
-Select View channel on a YouTube subscription to open the creator page in Dial’s Discover browser. The creator page uses the regular YouTube layout with the same sign-in as Discover. Use Menu or Escape to return.
-Settings → Adult channels is off by default. Adults can enable it and enter a Pornhub channel name or its /channels/ URL to save a shortcut at 9001–9999. Names are saved on this Mac. Pages open only when selected, in a separate temporary browser session. The website controls access, verification and playback. Shortcuts have no schedule and are not checked until opened. Remove deletes a shortcut. Turning the section off hides all shortcuts and retains the names.
+View channel opens a subscribed creator in the YouTube TV interface using the Discover sign-in and remote controls. Use Menu or Escape to return.
+Settings → Adult channels is off by default. Adults can enter a Pornhub channel name or its /channels/ URL to add a scheduled channel at 9001–9999. Existing names are imported automatically. Dial reads up to 30 video titles and durations per channel at startup and hourly while enabled. Refresh listings checks immediately. If verification is required, use Open site and return to retry.
+Select once for a preview and again for fullscreen. Restart and Go live use the scheduled programme. The provider controls embedding, autoplay and seeking. Dial keeps channel names and numbers on this Mac. Video listings and the isolated browsing session are temporary. Adult channels do not automatically resume on launch. Turning the section off hides them and retains the names.
 
 SETTINGS
 IPTV logos use a slate background with edge contrast. Both YouTube management rows use the same red styling.

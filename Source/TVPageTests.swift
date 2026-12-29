@@ -4,7 +4,7 @@ import Foundation
         let id="UC"+String(repeating:"A",count:22)
         let creator=TVPage("creator:"+id)!
         let adult=TVPage("adult:test-name")!
-        precondition(creator.url.absoluteString=="https://www.youtube.com/channel/"+id)
+        precondition(creator.url.absoluteString=="https://www.youtube.com/tv#/browse?c="+id)
         precondition(adult.url.absoluteString=="https://www.pornhub.com/channels/test-name")
         precondition(adult.allows(adult.url) && creator.allows(creator.url))
         precondition(!adult.allows(creator.url) && !creator.allows(adult.url))

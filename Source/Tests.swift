@@ -1249,7 +1249,8 @@ js.evaluateScript(#"""
  const state=JSON.parse(posts.filter(m=>m.startsWith('prefs:')).at(-1).slice(6))
  boot([creator],state)
  assert(adultRows.length===2&&adultRows[0].number===9001&&adultRows[1].number===9002)
- tuneNumber('9001')
+ assert(tuneNumber('9001')==='Listings unavailable'&&!tvOpen)
+ openAdult(adultRows[0])
  assert(tvOpen&&posts.at(-1)==='adult:test-name')
  tvReturned()
  $('adultToggle').onclick()
@@ -1260,3 +1261,50 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS controller number pad, guide and fullscreen tuning, channel navigation, opt-in channel shortcuts, persistence and isolation")
+js.evaluateScript(#"""
+let adultChecks=false
+async function testScheduledChannels(){
+ let posts=[]
+ window.webkit.messageHandlers.lineup.postMessage=m=>posts.push(m)
+ const rows=[{key:'sampleA',title:'First',seconds:600},{key:'sampleB',title:'Second',seconds:1200}]
+ assert(adultVideos([...rows,rows[0],{key:'bad/url',title:'Bad',seconds:1},{key:'other',title:'Bad',seconds:-5}]).length===2)
+ window.webkit.messageHandlers.adultListings={postMessage:async()=>rows}
+ await refreshAdult()
+ const c=adultRows[0]
+ assert(available(c)&&listed(c)&&c.videos.length===2)
+ const slot=at(c,sec())
+ clock=slot.start+45
+ assert(tuneNumber('9001').includes('Test Name')&&active&&shown.adult&&pageOpen&&!replay&&!tvOpen)
+ const requests=()=>posts.filter(x=>x.adultKey)
+ assert(requests().at(-1).seconds===45&&requests().at(-1).adultKey===slot.id.slice(3))
+ assert(!posts.some(m=>m.video)&&!lastChannel&&$('unsubscribe').hidden)
+ selectChannel(index)
+ assert(cinema&&requests().length===1)
+ setCinema(false)
+ const next=at(c,slot.end)
+ await selectChannel(index,next)
+ assert($('showInfo').open&&$('infoMeta').textContent.includes('18+')&&requests().length===1)
+ $('infoClose').onclick()
+ $('restart').onclick()
+ assert(replay&&requests().at(-1).seconds===0)
+ $('live').onclick()
+ assert(!replay&&requests().at(-1).seconds===45)
+ clock=slot.end;tick()
+ assert(requests().at(-1).adultKey===next.id.slice(3)&&requests().at(-1).seconds===0)
+ window.webkit.messageHandlers.adultListings.postMessage=async()=>[]
+ await refreshAdult()
+ assert(c.videos.length===2)
+ let finish
+ window.webkit.messageHandlers.adultListings.postMessage=s=>s==='cancel:'?Promise.resolve([]):new Promise(r=>finish=r)
+ const loading=refreshAdult()
+ $('adultToggle').onclick()
+ finish([{key:'late1',title:'Stale',seconds:600}])
+ await loading
+ assert(!pageOpen&&!channels.includes(c)&&!adultEnabled&&!adultReading&&c.videos.length===2)
+ assert(!posts.some(m=>typeof m==='string'&&m.startsWith('prefs:')&&m.includes('sampleA')))
+ adultChecks=true
+}
+testScheduledChannels().catch(e=>{adultChecks=String(e)+' '+e.stack})
+"""#)
+guard js.evaluateScript("adultChecks===true")!.toBool() else {print(js.evaluateScript("String(adultChecks)")!.toString()!);exit(1)}
+print("PASS scheduled adult channel metadata, offset, preview, fullscreen, future info, restart, live, rollover, isolation, failure and cancellation")

@@ -467,11 +467,11 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <button id=ipManage><span>IPTV-ORG<small id=ipSummary>Choose countries and providers</small></span><span id=ipCount>Off</span> ›</button>
 <button class=serviceToggle id=musicToggle role=switch aria-checked=true aria-label="Stingray Music"><span>Stingray Music<small>Streamed from IPTV-ORG.</small></span><span id=musicState>On</span></button>
 <details id=adultCard class=settingCard><summary>Adult channels · 18+</summary><div>
-<p>Pornhub channel shortcuts start at 9001. Names are saved on this Mac and visible to anyone using this guide when enabled. Enable only if you are 18 or older.</p>
+<p>Pornhub channels start at 9001. Channel names are saved on this Mac. Listings are visible to everyone using the guide while enabled. Enable only if you are 18 or older.</p>
 <button class=serviceToggle id=adultToggle role=switch aria-checked=false><span>Show adult channels</span><span id=adultState>Off</span></button>
 <div id=adultOptions hidden>
 <input id=adultName maxlength=160 autocomplete=off spellcheck=false placeholder="Channel name or Pornhub channel URL" aria-label="Pornhub channel name or URL">
-<button id=adultAdd>Add channel</button><small id=adultMsg role=status></small><div id=adultRows></div>
+<button id=adultAdd>Add channel</button> <button id=adultSync>Refresh listings</button><small id=adultMsg role=status></small><div id=adultRows></div>
 </div></div></details>
 <details id=hiddenCard ontoggle="if(this.open)hiddenList()"><summary id=hiddenCount><span>Hidden Channels<small>Restore channels to the guide</small></span><span id=hiddenTotal>0</span></summary><div id=hiddenList></div></details>
 </div>
@@ -629,12 +629,68 @@ function openSection(destination,origin='youtubeTV'){
 }
 function tvReturned(message=''){
  tvOpen=false
+ if(adultReturn){
+   adultReturn=null
+   cancelAdult();refreshAdult()
+   if($('settings').open){if(padUsing)padMark($('adultSync'));return}
+ }
  $('notice').textContent=message
  const b=tvOrigin==='creator'&&!$('creator').hidden?$('creator'):$('youtubeTV')
  if(padName||padUsing)padMark(b,false)
  else b.focus?.()
 }
-let adultEnabled=false,adultRows=[]
+let adultEnabled=false,adultRows=[],adultRevision=0,adultReading=false,adultReturn=null
+function adultVideos(rows){
+ const seen=new Set(),videos=[]
+ if(!Array.isArray(rows))return videos
+ for(const row of rows){
+   if(typeof row?.key!=='string'||!/^[a-zA-Z0-9_-]{5,64}$/.test(row.key)||seen.has(row.key))continue
+   if(typeof row.title!=='string'||!row.title.trim()||!Number.isInteger(row.seconds)||row.seconds<1||row.seconds>86400)continue
+   seen.add(row.key)
+   videos.push(['ph:'+row.key,row.title.trim().slice(0,240),row.seconds,null,'adult'])
+   if(videos.length===30)break
+ }
+ return videos
+}
+function cancelAdult(){
+ adultRevision++
+ if(adultReading)window.webkit.messageHandlers.adultListings?.postMessage('cancel:').catch(()=>{})
+ adultReading=false
+}
+async function refreshAdult(){
+ const bridge=window.webkit.messageHandlers.adultListings
+ if(!adultEnabled||!bridge||!adultRows.length||adultReading)return
+ const run=++adultRevision
+ adultReading=true
+ $('adultSync').disabled=true
+ let completed=0
+ for(const c of adultRows){
+   if(run!==adultRevision)return
+   $('adultMsg').textContent='Updating '+c.name+'…'
+   let videos=[]
+   try{videos=adultVideos(await bridge.postMessage(c.adult))}catch{}
+   if(run!==adultRevision||!adultEnabled||!adultRows.includes(c))return
+   c.checked=true
+   if(videos.length){
+     completed++
+     // Maintain the current slot when a refresh changes the order.
+     if(channels[index]===c&&shown){
+       const pos=videos.findIndex(v=>v[0]===shown.id)
+       if(pos<0&&active)continue
+       if(pos>=0)c.anchor=shown.start-videos.slice(0,pos).reduce((n,v)=>n+v[2],0)
+     }
+     c.videos=videos
+     if(channels[index]===c&&!active)preview()
+   }
+   guide()
+ }
+ adultReading=false
+ $('adultSync').disabled=false
+ $('adultMsg').textContent=completed+' of '+adultRows.length+' channels updated.'+(completed<adultRows.length?' Open the site to check access, then return to retry.':'')
+ showAdult()
+}
+$('adultSync').onclick=refreshAdult
+setInterval(()=>{if(adultEnabled)refreshAdult()},3600000)
 function adultSlug(input){
  const value=input.trim().toLowerCase()
  const path=value.match(/^https:\/\/(?:www\.)?pornhub\.com\/channels\/([a-z0-9_-]+)\/?(?:[?#].*)?$/)
@@ -645,6 +701,7 @@ function adultRow(slug,number){
  return {adult:slug,id:'adult:'+slug,name:slug.split('-').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' '),number,videos:[]}
 }
 function loadAdult(prefs){
+ cancelAdult()
  adultEnabled=prefs.adultEnabled===true
  adultRows=[]
  const used=new Set(),names=new Set()
@@ -660,11 +717,15 @@ function showAdult(){
  $('adultState').textContent=adultEnabled?'On':'Off'
  $('adultOptions').hidden=!adultEnabled
  const list=$('adultRows');list.replaceChildren()
- if(!adultEnabled)return
+ $('adultSync').disabled=adultReading||!adultRows.length
+ if(!adultEnabled){$('adultMsg').textContent='';return}
  for(const c of adultRows){
    const row=el(list,'div','settingRow')
-   el(row,'span','',c.number+' · '+c.name)
+   const name=el(row,'span','',c.number+' · '+c.name)
+   el(name,'small','',c.videos.length?' · '+c.videos.length+' videos':c.checked?' · No listings':' · Pending')
+   el(row,'button','','Open site').onclick=()=>openAdult(c)
    el(row,'button','','Remove').onclick=()=>{
+     hiddenIds.delete(c.id)
      adultRows=adultRows.filter(item=>item!==c)
      $('adultMsg').textContent='Channel removed.'
      changeAdult()
@@ -673,11 +734,15 @@ function showAdult(){
  }
 }
 function changeAdult(){
+ cancelAdult()
  const current=channels[index]
  showAdult();preferences()
  channels=combineGuide(channels)
  index=channels.indexOf(current)
- padRow=null;guide()
+ padRow=null
+ if(current?.adult&&index<0)chooseAfter(0)
+ else guide()
+ if(adultEnabled)refreshAdult()
 }
 $('adultToggle').onclick=()=>{
  adultEnabled=!adultEnabled
@@ -695,13 +760,14 @@ $('adultAdd').onclick=()=>{
  while(used.has(n))n++
  if(n>9999){status.textContent='All adult channel numbers are in use.';return}
  adultRows.push(adultRow(slug,n));adultRows.sort((a,b)=>a.number-b.number)
- $('adultName').value='';status.textContent='Added shortcut at '+n+'. Open it to check the channel page.'
+ $('adultName').value='';status.textContent='Added channel '+n+'.'
  changeAdult()
 }
 $('adultName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('adultAdd').click()}}
 function openAdult(c){
- if(!adultEnabled||!adultRows.includes(c))return
+ if(!adultEnabled||!adultRows.includes(c)||tvOpen||xboxOpen||submitting)return
  if(document.body.classList.contains('wide'))setCinema(false)
+ adultReturn=c
  openSection(c.id)
 }
 let xboxOpen=false
@@ -1930,9 +1996,9 @@ function at(c,t){
  let cycle=c.videos.reduce((s,v)=>s+v[2],0)
  if(!cycle)return null
  let seed=Array.from(c.id).reduce((s,ch)=>(s*31+ch.charCodeAt(0))>>>0,19)
- if(isMix(c)&&c.anchor!=null)seed=-c.anchor
+ if((isMix(c)||c.adult)&&c.anchor!=null)seed=-c.anchor
  let start=t-((t+seed)%cycle+cycle)%cycle
- for(let [id,name,len,,kind,published,creator] of c.videos){if(start+len>t)return {id,name,len,published,creator,start,end:start+len,page:kind==='page'};start+=len}
+ for(let [id,name,len,,kind,published,creator] of c.videos){if(start+len>t)return {id,name,len,published,creator,start,end:start+len,page:kind==='page'||kind==='adult',adult:kind==='adult'};start+=len}
 }
 function el(parent,tag,cls,label){
  let x=document.createElement(tag);x.className=cls;x.textContent=label??'';parent.append(x);return x
@@ -2031,7 +2097,7 @@ function tuneNumber(digits){
  const c=channels[i]
  if(!c||!visible(c))return 'Channel '+digits+' unavailable'
  const wide=document.body.classList.contains('wide')
- if(c.adult){openAdult(c);return ''}
+ if(c.adult&&!c.videos.length){$('notice').textContent='No listings yet. Check Adult channels in Settings.';return 'Listings unavailable'}
  if(c===xboxChannel){
   if(wide)setCinema(false)
   launchXbox()
@@ -2073,6 +2139,11 @@ async function showProgramme(c,v){
  if(!dialog.open)dialog.showModal()
  body.scrollTop=0
  if(c.iptv)return
+ if(c.adult){
+   meta.textContent='Pornhub · 18+'
+   text.textContent='No programme description supplied.'
+   return
+ }
  let info=descriptions.get(v.id)
  if(!info&&signed&&sec()>=quotaUntil){
    try{
@@ -2090,7 +2161,7 @@ $('infoClose').onclick=()=>$('showInfo').close()
 $('showInfo').onclose=()=>{if(!$('showInfo').open){infoRevision++;if(padUsing)padRebuild()}}
 function selectChannel(i,v=null){
  if(submitting)return
- if(channels[i]?.adult){openAdult(channels[i]);return}
+ if(channels[i]?.adult&&!channels[i].videos.length){$('settings').showModal();$('adultCard').open=true;showAdult();if(padUsing)padMark($('adultAdd'));else $('adultCard').scrollIntoView?.();return}
  if(channels[i]===xboxChannel){launchXbox();return}
  if(v&&v.start>sec())return showProgramme(channels[i],v)
  // Dial listings show the schedule. Only Restart can start a replay.
@@ -2236,8 +2307,8 @@ function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
  $('creator').hidden=!creatorID(c)
- $('unsubscribe').hidden=!!c?.music||!!c?.iptv||!!c?.twitch
- $('unsubscribe').disabled=!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
+ $('unsubscribe').hidden=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch
+ $('unsubscribe').disabled=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
  $('unsubscribe').title=signed?'Remove subscription on YouTube':'Sign in to manage subscriptions'
  $('hide').disabled=!c||c===laterChannel
  $('hiddenTotal').textContent=String(hiddenRows().length)
@@ -2648,7 +2719,7 @@ function genres(c){
 }
 function categoryCounts(){
  const counts=new Map([[allCategory,0]])
- for(const c of channels.filter(c=>c.adult||isMix(c)||c===laterChannel||c===xboxChannel||available(c)||externalOnly(c))){
+ for(const c of channels.filter(c=>(c.adult&&visible(c))||isMix(c)||c===laterChannel||c===xboxChannel||available(c)||externalOnly(c))){
  counts.set(allCategory,counts.get(allCategory)+1)
  if(isMix(c)&&c.genre&&available(c))counts.set(c.genre,(counts.get(c.genre)||0)+1)
  if(c.adult||c===laterChannel||isMix(c))continue
@@ -2663,8 +2734,8 @@ function categoryCounts(){
  }
  return counts
 }
-function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||isMix(c)&&category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
-function listed(c){if(c.adult)return adultEnabled&&category===allCategory&&c.name.toLowerCase().includes($('filter').value.toLowerCase());if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
+function inCategory(c){if(c.adult)return adultEnabled&&available(c)&&category===allCategory;if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||isMix(c)&&category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function listed(c){if(c.adult)return adultEnabled&&visible(c)&&category===allCategory&&c.name.toLowerCase().includes($('filter').value.toLowerCase());if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
  if(!counts.has(category))category=allCategory
@@ -2825,8 +2896,10 @@ function guide(){
  let tr=el(row,'div','track')
  if(c.adult){
  a.textContent='18+';a.style.backgroundColor='#ffb670';a.style.fontSize='12px'
- el(tr,'button','laterEmpty clip','Open Pornhub channel  ·  18+').onclick=b.onclick
- return
+ if(!c.videos.length){
+   el(tr,'button','laterEmpty clip',c.checked?'Listings unavailable · Check access':'Loading listings…').onclick=b.onclick
+   return
+ }
  }
  if(c===xboxChannel){
  row.classList.add('xboxRow')
@@ -2883,9 +2956,9 @@ function guide(){
  x.style.left=(s-base)/36+'%';x.style.width='calc('+((v.end-s)/36)+'% - 4px)'
  x.program=v
  x.title=fmt(v.start)+' – '+fmt(v.end)+' · '+(v.creator?v.creator+' · ':'')+v.name
- el(x,'small','',fmt(v.start)+(v.creator?' · '+v.creator:'')+(v.page?' · YouTube':''));el(x,'span','clip',v.name)
+ el(x,'small','',fmt(v.start)+(v.creator?' · '+v.creator:'')+(v.adult?' · 18+':v.page?' · YouTube':''));el(x,'span','clip',v.name)
  markRelease(x,t)
- if(!v.published&&!releaseDates.has(v.id)&&/^[\w-]{11}$/.test(v.id))dateObserver?.observe(x)
+ if(!c.adult&&!v.published&&!releaseDates.has(v.id)&&/^[\w-]{11}$/.test(v.id))dateObserver?.observe(x)
  x.onclick=()=>selectChannel(i,v.start<=sec()&&sec()<v.end?null:v)
  s=v.end
  }
@@ -2905,7 +2978,7 @@ function needle(reset=false){
 }
 let glassArt=''
 function details(){
- const art=/^[a-zA-Z0-9_-]{11}$/.test(shown.id)?shown.id:''
+ const art=!shown.adult&&/^[a-zA-Z0-9_-]{11}$/.test(shown.id)?shown.id:''
  if(art!==glassArt){
   glassArt=art
   $('screen').parentElement?.style.setProperty('--art',art?'url("https://i.ytimg.com/vi/'+art+'/hqdefault.jpg")':'none')
@@ -2926,7 +2999,7 @@ function details(){
  $('meter').hidden=!!shown.live
  $('restart').disabled=!!shown.live
  $('mode').textContent=shown.twitch?'●  LIVE ON TWITCH':shown.live?'●  LIVE ON YOUTUBE':replay?'ON DEMAND':'●  ON NOW'
- $('title').textContent=shown.name;$('by').textContent=(shown.creator?shown.creator+' · ':'')+c.name+'   /   '+(shown.twitch?'Twitch':'YouTube')
+ $('title').textContent=shown.name;$('by').textContent=(shown.creator?shown.creator+' · ':'')+c.name+'   /   '+(shown.adult?'Pornhub · 18+':shown.twitch?'Twitch':'YouTube')
  $('next').textContent=shown.live?'Live broadcast · Channel '+channelNumber(c,index):'Up next   ·   '+at(c,shown.end).name
  $('live').textContent=active?'●　Go live':'▶　Watch live'
  $('span').textContent=shown.live?(shown.start==null?(shown.twitch?'Live on Twitch':'Live on YouTube'):'Started '+fmt(shown.start)):fmt(shown.start)+' – '+fmt(shown.end)
@@ -2961,6 +3034,12 @@ function openPage(){
  generation++;ready=false;player?.destroy?.();player=null
  $('screen').replaceChildren()
  pageOpen=true
+ if(shown.adult){
+   $('cc').disabled=true;$('playToggle').textContent='Close player'
+   $('notice').textContent='Use player controls for playback. Check site access in Settings if necessary.'
+   layoutPage({adultKey:shown.id.slice(3),length:shown.len,seconds:replay?0:Math.max(0,Math.floor(sec()-shown.start))})
+   return
+ }
  $('cc').disabled=true;$('playToggle').textContent='Close YouTube'
  $('notice').textContent='Use YouTube controls for play and captions. B or Esc returns from the expanded page.'
  layoutPage({video:shown.id,seconds:replay?0:Math.max(0,Math.floor(sec()-shown.start))})
@@ -2972,7 +3051,9 @@ function preview(){
  shown=at(channels[index],sec());details()
  if(shown.music||shown.iptv){musicPoster();return}
  let screen=$('screen');screen.replaceChildren()
+ if(!shown.adult){
  let img=el(screen,'img','');img.id='poster';img.onerror=()=>img.remove();img.src=shown.twitch?'https://static-cdn.jtvnw.net/previews-ttv/live_user_'+shown.twitch+'-640x360.jpg':'https://i.ytimg.com/vi/'+shown.id+'/hqdefault.jpg'
+ }
  let b=el(screen,'button','');b.id='cover';el(b,'span','','▶');b.onclick=()=>selectChannel(index)
 }
 function play(){
@@ -2988,11 +3069,12 @@ function rememberChannel(id){
  window.webkit.messageHandlers.lineup.postMessage('last:'+id)
 }
 function resumable(c){
- return c!==xboxChannel&&(!c.stream||c.iptv)&&!samples.includes(c)&&available(c)
+ return !c.adult&&c!==xboxChannel&&(!c.stream||c.iptv)&&!samples.includes(c)&&available(c)
 }
 function tune(i,v=null){
  if(channels[i]?.iptv)ipScan?.protected.add(channels[i].resumeKey||channels[i].id)
  pendingIPResume=''
+ if(channels[i]?.adult)rememberChannel('')
  if(resumable(channels[i]))rememberChannel(channels[i].resumeKey||channels[i].id)
  if(channels[i].stream)v=null
  index=i;active=true;replay=!!v;shown=v||at(channels[i],sec());$('notice').textContent=''
@@ -3066,7 +3148,7 @@ function tick(){
  if(shown.iptv){if(t%30===0||channels[index].schedule.some(([s,e])=>s===t||e===t))ipDetails(channels[index],t);return}
  if(shown.music)return
  if(shown.live){$('span').textContent=shown.start==null?(shown.twitch?'Live on Twitch':'Live on YouTube'):'Started '+fmt(shown.start)+'   ·   '+Math.max(0,Math.floor((t-shown.start)/60))+' min on air';return}
- if(pageOpen&&replay){$('meter').hidden=true;$('span').textContent='On demand · YouTube';return}
+ if(pageOpen&&replay){$('meter').hidden=true;$('span').textContent=shown.adult?'On demand · Pornhub':'On demand · YouTube';return}
  let elapsed=replay?(ready?player.getCurrentTime():0):t-shown.start
  $('meter').value=elapsed/shown.len
  $('span').textContent=(replay?'On demand':fmt(shown.start)+' – '+fmt(shown.end))+'   ·   '+Math.max(0,Math.ceil((shown.len-elapsed)/60))+' min left'
@@ -3317,6 +3399,7 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
 
  category=allCategory
  hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID);connect("startup")
+ if(adultEnabled)refreshAdult()
  if(musicEnabled&&window.fetch)refreshMusic()
  if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")

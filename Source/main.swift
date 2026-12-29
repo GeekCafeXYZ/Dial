@@ -221,6 +221,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         return result == .alertSecondButtonReturn
     }
     private var watchPage:WKWebView?
+    private var adultPlayer=false
     // Fit the whole YouTube player, with its own controls, in both the guide preview and fullscreen.
     private let watchStyle = """
     if(location.origin==='https://www.youtube.com' && location.pathname==='/watch'){
@@ -266,18 +267,42 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             return
         }
         var destination:URL?
-        if let id=data["video"] as? String,
+        let adult=data["adultKey"] as? String
+        if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
+            destination=URL(string:"https://www.pornhub.com/embed/"+key)
+        } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
             destination=URL(string:"https://www.youtube.com/watch?v=\(id)&t=\(seconds)s")
         }
         if let url=destination {
-            // No Dial script handlers or credentials in the YouTube browsing context.
+            if adult != nil || adultPlayer {
+                watchPage?.pauseAllMediaPlayback()
+                watchPage?.stopLoading()
+                watchPage?.removeFromSuperview()
+                watchPage=nil
+            }
+            adultPlayer=adult != nil
             if watchPage == nil {
                 let config=WKWebViewConfiguration()
-                config.websiteDataStore = .nonPersistent()
+                config.websiteDataStore = adultPlayer ? AdultListings.store : .nonPersistent()
                 config.mediaTypesRequiringUserActionForPlayback=[]
-                let style=WKUserScript(source:watchStyle,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
+                let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
+                let startPlayer="""
+                if(location.pathname.startsWith('/embed/')){
+                  let attempts=0
+                  const timer=setInterval(()=>{
+                    if(++attempts>120){clearInterval(timer);return}
+                    const video=document.querySelector('video')
+                    if(!video||video.readyState<1||!Number.isFinite(video.duration))return
+                    if(Math.abs(video.duration-\(data["length"] as? Int ?? 0))>5)return
+                    clearInterval(timer)
+                    video.currentTime=Math.min(\(offset),Math.max(0,video.duration-1))
+                    video.play().catch(()=>{})
+                  },500)
+                }
+                """
+                let style=WKUserScript(source:adultPlayer ? startPlayer : watchStyle,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
                 config.userContentController.addUserScript(style)
                 let page=WKWebView(frame:.zero,configuration:config)
                 page.navigationDelegate=self
@@ -312,6 +337,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let self else{return false}
             return await self.confirmRemoval(title)
         }
+        c.userContentController.addScriptMessageHandler(AdultListings(),contentWorld:.page,name:"adultListings")
         c.userContentController.addScriptMessageHandler(Twitch(),contentWorld:.page,name:"twitch")
         c.userContentController.addScriptMessageHandler(IPTVHandler(),contentWorld:.page,name:"iptv")
         c.userContentController.addScriptMessageHandler(account,contentWorld:.page,name:"account")
@@ -432,6 +458,9 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         panel.beginSheetModal(for:window){result in completionHandler(result == .OK ? panel.urls:nil)}
     }
     func webView(_ w:WKWebView,decidePolicyFor a:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void){
+        if w===watchPage && adultPlayer && a.targetFrame?.isMainFrame != false {
+            guard let url=a.request.url,TVPage.adult("").allows(url) else {decisionHandler(.cancel);return}
+        }
         if w===watchPage {decisionHandler(a.request.url?.scheme=="https" ? .allow : .cancel);return}
         if a.targetFrame?.isMainFrame == false {decisionHandler(.allow);return}
         if let u = a.request.url, u == origin || u.absoluteString == "about:blank" {decisionHandler(.allow);return}
