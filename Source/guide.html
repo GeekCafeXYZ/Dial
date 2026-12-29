@@ -350,6 +350,19 @@ main{margin-bottom:15px}
 #ipGuideToggle{flex:none;margin:0}
 #ipGuideToggle::after{flex:none}
 #ipUpdated{color:#aae8e3}
+.avatar.dialLogo{background-image:url(DialChannels.png);background-size:300% 300%}
+#dialCard{background:linear-gradient(120deg,#2f776d55,#4284a329);border-color:#83f4dc42}
+#dialSummary{display:flex;align-items:center;gap:10px;list-style:none;padding:12px 16px;font:600 14px -apple-system}
+#dialSummary::-webkit-details-marker{display:none}
+#dialSummary small{display:block;font-weight:400;opacity:.8;margin-top:3px}
+#dialTotal,.dialState{margin-left:auto;white-space:nowrap;color:#abf5e7}
+#dialSummary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px}
+#dialCard[open] #dialSummary::after{transform:rotate(225deg)}
+#dialList button{background:transparent;border:0;border-top:1px solid #ffffff20;border-radius:0;margin:0;box-shadow:none;font:600 14px -apple-system}
+#dialList button:hover,#dialSummary:hover{background-color:#ffffff14}
+#dialList .dialNumber{font-variant-numeric:tabular-nums;margin:0}
+#dialList .avatar{width:28px;height:28px}
+#dialList button::after{flex:none}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -385,6 +398,9 @@ main{margin-bottom:15px}
 <div id=guideSource role=group aria-label="Guide source"><button id=mine>My guide</button><button id=demo>Sample guide</button></div>
 </div>
 </section>
+<details class=settingCard id=dialCard>
+<summary id=dialSummary><span>Dial Channels<small>Recent uploads from your subscriptions</small></span><span id=dialTotal></span></summary>
+<div id=dialList></div></details>
 <section class=settingCard id=youtubeCard aria-label="YouTube">
 <div class=settingRow><div class=settingCopy><strong>YouTube</strong><small id=ytConnection>Sync your subscriptions with Google</small></div>
 <div class=accountActions><button class=green id=login>Sign in with Google</button><button id=logout hidden>Sign out</button><button id=cancel hidden>Cancel</button></div></div>
@@ -466,7 +482,56 @@ let channels=samples,saved=[],index=0,offset=0,active=false,replay=false,shown,p
 const laterChannel={id:'WL',name:'Watch Later',videos:[]}
 const newChannel={id:'dial-new',name:'Dial Recents',videos:[]}
 const newsChannel={id:'dial-news',name:'Dial News',videos:[]}
-function isMix(c){return c===newChannel||c===newsChannel}
+const dialChannels=[newChannel,newsChannel,...[
+ ['blogs','Blogs','People & Blogs'],['gaming','Gaming','Gaming'],['film','Film','Film & TV'],
+ ['auto','Auto','Autos'],['tech','Tech','Technology'],['hs','H&S','How-to & Style'],
+ ['music','Music','Music'],['sports','Sports','Sports'],['docs','Docs','Education']
+].map(([id,name,genre])=>({id:'dial-'+id,name:'Dial '+name,genre,videos:[]}))]
+newsChannel.genre='News'
+dialChannels.forEach((c,i)=>c.number=i+3)
+const firstLive=3+dialChannels.length
+const dialSet=new Set(dialChannels)
+let dialOff=new Set()
+function isMix(c){return dialSet.has(c)}
+function dialLogo(a,c){
+ a.textContent=''
+ if(c===newChannel||c===newsChannel){a.classList.add(c===newsChannel?'dialNewsLogo':'dialNewLogo');return}
+ const n=c.number-5
+ a.classList.add('dialLogo')
+ a.style.backgroundPosition=(n%3)*50+'% '+Math.floor(n/3)*50+'%'
+}
+function setDialChannel(c,on){
+ const current=channels[index],focus=channels[padRow],oldIndex=index
+ if(on)dialOff.delete(c.id)
+ else dialOff.add(c.id)
+ preferences()
+ channels=combineGuide(channels)
+ index=channels.indexOf(current)
+ padRow=focus&&channels.includes(focus)?channels.indexOf(focus):null
+ if(!on&&lastChannel===c.id)rememberChannel('')
+ if(index<0)chooseAfter(Math.max(0,oldIndex))
+ else guide()
+}
+function dialSettings(){
+ const list=$('dialList')
+ list.replaceChildren()
+ for(const c of dialChannels){
+   const b=el(list,'button','serviceToggle')
+   b.setAttribute?.('role','switch')
+   el(b,'small','dialNumber',String(c.number).padStart(2,'0'))
+   dialLogo(el(b,'span','avatar'),c)
+   el(b,'span','',c.name)
+   const state=el(b,'span','dialState')
+   function mark(){
+     const on=!dialOff.has(c.id)
+     b.setAttribute?.('aria-checked',String(on))
+     state.textContent=on?'On':'Off'
+     $('dialTotal').textContent=(dialChannels.length-dialOff.size)+' of '+dialChannels.length
+   }
+   mark()
+   b.onclick=()=>{setDialChannel(c,dialOff.has(c.id));mark()}
+ }
+}
 let newChange=Infinity
 function rebuildNew(list=saved){
  const now=sec(),unique=new Map()
@@ -483,9 +548,11 @@ function rebuildNew(list=saved){
  }
  const videos=[...unique.values()].sort((a,b)=>b[5]-a[5]||a[0].localeCompare(b[0]))
  updateMix(newChannel,videos)
- updateMix(newsChannel,videos.filter(v=>String(v[3])==='25'||v[7]===true))
+ for(const mix of dialChannels.slice(1)){
+   updateMix(mix,videos.filter(v=>videoGenres[v[3]]===mix.genre||(mix===newsChannel&&v[7]===true)))
+ }
  function updateMix(mix,videos){
- if(mix===newsChannel&&videos.length&&mix.videos[0]?.[0]!==videos[0][0])mix.anchor=now
+ if(mix!==newChannel&&videos.length&&mix.videos[0]?.[0]!==videos[0][0])mix.anchor=now
  // Keep the current programme in its time slot while the playlist changes.
  if(channels[index]===mix&&shown&&!replay&&shown.end>now&&list===saved){
  const pos=videos.findIndex(v=>v[0]===shown.id)
@@ -1540,7 +1607,7 @@ function liveLabel(){
  const total=channels.filter(c=>c.stream&&!c.music&&!c.iptv&&visible(c)).length
  button.disabled=scanning||checking
  button.textContent=scanning?'Checking '+(progress||'live…'):checking?'Checking live…':limitedSearch&&!liveFailure?(total?'● '+total+' live':'Check live'):liveFailure?(total?total+' saved · Retry live':'Retry live'):total?'● '+total+' live':liveChecked?'0 live · Recheck':'Check live'
- button.title=liveFailure?liveFailure+' · Click to retry':(!signed&&(!twConnected||!twitchEnabled)?'Sign in to check your subscriptions':('Refresh live channels 05–99'+(liveChecked?' · Last checked '+fmt(liveChecked):'')))
+ button.title=liveFailure?liveFailure+' · Click to retry':(!signed&&(!twConnected||!twitchEnabled)?'Sign in to check your subscriptions':('Refresh live channels 14–99'+(liveChecked?' · Last checked '+fmt(liveChecked):'')))
 
 }
 function liveEntry(v,source){
@@ -1556,11 +1623,11 @@ function assignLive(entries,previous){
  if(owners.has(c.owner)||!visible(c))continue
  owners.add(c.owner)
  const number=slots.get(c.id)
- if(number>=5&&number<=99&&!used.has(number)){c.number=number;used.add(number)}else delete c.number
+ if(number>=firstLive&&number<=99&&!used.has(number)){c.number=number;used.add(number)}else delete c.number
  chosen.push(c)
- if(chosen.length===95)break
+ if(chosen.length===100-firstLive)break
  }
- let free=5
+ let free=firstLive
  for(const c of chosen)if(!c.number){
  while(used.has(free))free++
  c.number=free;used.add(free)
@@ -1571,17 +1638,15 @@ function liveRowCount(){return channels.reduce((n,c)=>n+(c.stream&&!c.music&&!c.
 function channelNumber(c,i,count=liveRowCount()){
  if(c===laterChannel)return '01'
  if(c===xboxChannel)return '02'
- if(c===newChannel)return '03'
- if(c===newsChannel)return '04'
- if(c.stream)return String(c.number).padStart(2,'0')
- return String(100+i-(channels[0]===laterChannel?4:0)-count)
+ if(isMix(c)||c.stream)return String(c.number).padStart(2,'0')
+ return String(100+i-(channels[0]===laterChannel?firstLive-1-dialOff.size:0)-count)
 }
 function combineGuide(list){
  const regular=list.filter(c=>!c.stream&&c!==laterChannel&&c!==xboxChannel&&!isMix(c))
  if(!pinLater)return regular
  const youtube=regular.some(c=>samples.includes(c))?[]:broadcasts
  const rows=twitchRows.length?assignLive([...youtube,...twitchRows],channels.filter(c=>c.stream&&!c.music&&!c.iptv)):youtube
- return [laterChannel,xboxChannel,newChannel,newsChannel,...rows,...regular,...(musicEnabled?musicRows:[]),...ipRows]
+ return [laterChannel,xboxChannel,...dialChannels.filter(c=>!dialOff.has(c.id)),...rows,...regular,...(musicEnabled?musicRows:[]),...ipRows]
 }
 function updateLive(entries){
  const current=channels[index],focus=channels[padRow]?.id
@@ -1773,7 +1838,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,ytCategories,ipHideMissing,ipLastUpdate,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,dialOff:[...dialOff],ytCategories,ipHideMissing,ipLastUpdate,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 function numberBlocked(){
@@ -2249,8 +2314,7 @@ function ipGenres(c){
 }
 function guideGenre(c){
  if(c===xboxChannel)return 'Gaming'
- if(c===newsChannel)return 'News'
- if(isMix(c)||c===laterChannel)return allCategory
+ if(isMix(c)||c===laterChannel)return c.genre||allCategory
  if(c.music)return 'Music'
  if(c.twitch)return 'Twitch'
  if(c.stream&&!c.iptv)return liveCategory
@@ -2347,7 +2411,7 @@ function categoryCounts(){
  const counts=new Map([[allCategory,0]])
  for(const c of channels.filter(c=>isMix(c)||c===laterChannel||c===xboxChannel||available(c)||externalOnly(c))){
  counts.set(allCategory,counts.get(allCategory)+1)
- if(c===newsChannel&&available(c))counts.set('News',(counts.get('News')||0)+1)
+ if(isMix(c)&&c.genre&&available(c))counts.set(c.genre,(counts.get(c.genre)||0)+1)
  if(c===laterChannel||isMix(c))continue
  if(c===xboxChannel){counts.set('Gaming',(counts.get('Gaming')||0)+1);continue}
  if(c.iptv){
@@ -2360,7 +2424,7 @@ function categoryCounts(){
  }
  return counts
 }
-function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||isMix(c)&&category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
 function listed(c){if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
@@ -2530,8 +2594,8 @@ function guide(){
  return
  }
  if(isMix(c)){
- a.textContent='';a.classList.add(c===newsChannel?'dialNewsLogo':'dialNewLogo')
- b.title=c.name+(c===newsChannel?' · Latest news from your subscriptions':' · Recent uploads from your subscriptions')
+ dialLogo(a,c)
+ b.title=c.name+' · '+(c.genre||'All categories')+' · Last seven days from your subscriptions'
  if(!c.videos.length){
  const msg=quotaUntil>t||dateRetry>t?'Release dates unavailable · Try syncing later':missingDates.length?'Checking recent uploads…':'No videos from the past seven days · Open Settings to sync'
  b.onclick=()=>$('settings').showModal()
@@ -2792,7 +2856,8 @@ $('filter').oninput=guide
 function use(list,resumeID=''){
  $('demo').setAttribute?.('aria-pressed',String(list===samples))
  $('mine').setAttribute?.('aria-pressed',String(list!==samples))
- newChannel.anchor=newsChannel.anchor=null;newsChannel.videos=[];index=-1;rebuildNew(list)
+ for(const c of dialChannels){c.anchor=null;c.videos=[]}
+ index=-1;rebuildNew(list)
  channels=listWithLater(list);armed=null;index=channels.findIndex(available);offset=0;$('filter').value='';$('notice').textContent=''
  const resume=resumeID?channels.findIndex(c=>(c.resumeKey||c.id)===resumeID&&resumable(c)):-1
  if(resume>=0){
@@ -2977,6 +3042,8 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
 }
 function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={}){
  ipCatalog=catalog
+ dialOff=new Set(dialChannels.filter(c=>Array.isArray(prefs.dialOff)&&prefs.dialOff.includes(c.id)).map(c=>c.id))
+ dialSettings()
  ytCategories=Object.fromEntries(Object.entries(prefs.ytCategories||{}).filter(([id,label])=>/^UC[\w-]+$/.test(id)&&ytChoices.includes(label)))
  ipHideMissing=prefs.ipHideMissing===true
  ipLastUpdate=Number.isFinite(prefs.ipLastUpdate)?prefs.ipLastUpdate:0

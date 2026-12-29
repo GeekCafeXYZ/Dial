@@ -19,6 +19,24 @@ Download the [latest Dial app](https://github.com/GeekCafeXYZ/Dial/releases/late
 
 Try the sample guide or follow [account setup and controls](README.txt). Each user supplies their own Google desktop OAuth configuration. No account credentials are distributed.
 
+## Dial Channels
+
+Channels 3–13 loop videos uploaded in the past seven days by your visible YouTube subscriptions. **Settings → Dial Channels** lets you turn each one on or off. All eleven are on by default. Live streams start at 14 and regular subscriptions start at 100, even if you turn off some Dial channels.
+
+| Channel | Name | Videos |
+| --- | --- | --- |
+| 3 | Dial Recents | All categories |
+| 4 | Dial News | News & Politics or tagged news |
+| 5 | Dial Blogs | People & Blogs |
+| 6 | Dial Gaming | Gaming |
+| 7 | Dial Film | Film & TV |
+| 8 | Dial Auto | Autos |
+| 9 | Dial Tech | Technology |
+| 10 | Dial H&S | How-to & Style |
+| 11 | Dial Music | Music |
+| 12 | Dial Sports | Sports |
+| 13 | Dial Docs | Education |
+
 ## Updates
 
 Install 0.9.40 or newer once to enable updates. Starting with 0.9.48, Dial checks at launch and hourly while open when automatic checks are enabled. Background downloads are enabled by default. Updates normally install when you quit. Settings shows the last check or an update waiting to install. To check immediately, choose **Check for Updates…** in Settings or the Dial menu. Sparkle verifies the signed feed and archive. Publishing source alone does not update installed apps.

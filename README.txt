@@ -1,4 +1,4 @@
-Dial 1.0.1 • Apple silicon Mac
+Dial 1.0.2 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -71,8 +71,8 @@ Choose Settings → Manage Watch Later or select empty channel 01. YouTube does 
 
 Dial checks video IDs with YouTube and schedules eligible videos in the supplied order, looping like a TV station. Repeated IDs, unavailable videos, non-embeddable items, and videos of three minutes or less are skipped. Channel 01 appears under All Channels. Regular channel numbering starts at 100. Guide sync does not change the imported list. The two-press preview and fullscreen controls work on populated Channel 01.
 
-LIVE STREAMS · CHANNELS 05–99
-While signed in, Dial checks subscribed creators for current broadcasts. Only streams YouTube reports as live and embeddable appear. Watch Later stays at 01. The regular schedule starts at 100 and remains separate. Empty slots are skipped. Up to 95 creators can appear, with one stream per creator. Each keeps its assigned slot during that broadcast for the session.
+LIVE STREAMS · CHANNELS 14–99
+While signed in, Dial checks subscribed creators for current broadcasts. Only streams YouTube reports as live and embeddable appear. Watch Later stays at 01. The regular schedule starts at 100 and remains separate. Empty slots are skipped. Up to 86 creators can appear, with one stream per creator. Each keeps its assigned slot during that broadcast for the session.
 
 Use Live now in the category strip for live broadcasts only. Press A to preview, then A again for video only. Go live reloads the broadcast at its live edge. Restart is disabled for broadcasts. When a broadcast ends, Dial removes it and returns viewers to the guide. Hiding or unsubscribing affects the creator's live and regular listings.
 
@@ -111,7 +111,7 @@ TWITCH LIVE CHANNELS • 0.9.20
 1. Open Settings → Manage Twitch. Register a public client once at https://dev.twitch.tv/console/apps using a unique name and http://localhost for the redirect URL. Copy the Client ID under Manage. Never enter a secret.
 2. Enter the public ID in Dial, choose Connect Twitch, and open https://www.twitch.tv/activate to enter the displayed code and approve access to follows and subscriptions. Keep the code private. Return to Dial.
 3. Live follows appear in purple under All Channels, Live now and Twitch. For subscriptions only, enable the paid filter. Add up to 20 additional usernames for subscriptions to channels you do not follow. Choose Apply and refresh. Twitch checks subscription status per broadcaster.
-4. The live guide shares 95 slots across both services. Twitch updates every two minutes and on manual live checks. A previews, A again expands, B returns. Use the Twitch player's own controls for audio and captions. Authorization for the guide does not sign you into the Twitch player.
+4. The live guide shares 86 slots across both services. Twitch updates every two minutes and on manual live checks. A previews, A again expands, B returns. Use the Twitch player's own controls for audio and captions. Authorization for the guide does not sign you into the Twitch player.
 5. Tokens are stored in macOS Keychain. Disconnect removes the local login. To revoke access at Twitch visit https://www.twitch.tv/settings/connections.
 
 Simulated Twitch checks from Source
@@ -128,6 +128,19 @@ swiftc -D MOCK_MANAGEMENT Account.swift Twitch.swift TwitchTests.swift -o /tmp/D
 0.9.26 • Guide search, live count and time navigation are in the top-right header.
 
 0.9.27 • Type a channel number on the keyboard or keypad. Press Return to tune immediately or pause for 1.1 seconds. Backspace edits the number. Escape cancels pending entry. Guide tuning stays in the preview, and fullscreen tuning stays fullscreen. Channel 02 opens Xbox Remote Play. Search and settings fields keep normal text entry.
+
+DIAL CHANNELS · 03–13
+Open Settings → Dial Channels to turn individual channels on or off. All eleven are on by default. Switching one off leaves the other numbers unchanged. Each channel loops eligible uploads from the past seven days, newest first, and skips hidden creators. Themed channels use the individual video's YouTube category. Subscription category overrides only affect browsing.
+
+05  Dial Blogs     People & Blogs
+06  Dial Gaming    Gaming
+07  Dial Film      Film & TV
+08  Dial Auto      Autos
+09  Dial Tech      Technology
+10  Dial H&S       How-to & Style
+11  Dial Music     Music
+12  Dial Sports    Sports
+13  Dial Docs      Education
 
 Dial Recents · CHANNEL 03
 Watch a continuous loop of the past seven days of videos in your subscription guide, ordered newest first. Hidden creators, live streams and Watch Later are excluded. Older saved guides need YouTube access to fill in missing release dates.

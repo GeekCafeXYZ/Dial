@@ -14,7 +14,13 @@ const entries=require("../.build/channels.json").filter(c=>c.id && c.categories?
 if(!entries.length) throw Error("Empty IPTV-ORG channel directory")
 process.stdout.write(JSON.stringify(Object.fromEntries(entries.map(c=>[c.id,c.categories]))))
 ' > "$d/Resources/categories.json"
-cp guide.html ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
+# The guide runs under an HTTPS base URL. Inline the channel artwork for offline use.
+../.build/node/bin/node -e '
+const fs=require("fs")
+const icons=fs.readFileSync("DialChannels.png").toString("base64")
+process.stdout.write(fs.readFileSync("guide.html","utf8").replace("url(DialChannels.png)","url(data:image/png;base64,"+icons+")"))
+' > "$d/Resources/guide.html"
+cp ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
 rm -rf "$d/Frameworks/Sparkle.framework"
 ditto ../.build/Sparkle/Sparkle.framework "$d/Frameworks/Sparkle.framework"
 cp ../.build/Sparkle/LICENSE "$d/Resources/Sparkle-LICENSE.txt"
@@ -29,8 +35,8 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>1.0.1</string>
-<key>CFBundleVersion</key><string>62</string>
+<key>CFBundleShortVersionString</key><string>1.0.2</string>
+<key>CFBundleVersion</key><string>63</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>
