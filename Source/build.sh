@@ -7,6 +7,13 @@ mkdir -p "$d/Frameworks"
 mkdir -p "$d/MacOS" "$d/Resources"
 swiftc -target arm64-apple-macosx14.0 -module-cache-path /tmp/dial-swift-cache -O -F ../.build/Sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks main.swift IPTV.swift GuideScale.swift Twitch.swift Account.swift Gamepad.swift Xbox.swift YouTubeTV.swift -o "$d/MacOS/Dial"
 bash ../scripts/epg/build.sh
+# Bundle the category lookup so the guide can be filtered offline.
+curl -fsSL --retry 3 https://iptv-org.github.io/api/channels.json -o ../.build/channels.json
+../.build/node/bin/node -e '
+const entries=require("../.build/channels.json").filter(c=>c.id && c.categories?.length)
+if(!entries.length) throw Error("Empty IPTV-ORG channel directory")
+process.stdout.write(JSON.stringify(Object.fromEntries(entries.map(c=>[c.id,c.categories]))))
+' > "$d/Resources/categories.json"
 cp guide.html ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
 rm -rf "$d/Frameworks/Sparkle.framework"
 ditto ../.build/Sparkle/Sparkle.framework "$d/Frameworks/Sparkle.framework"
@@ -22,12 +29,13 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>0.9.47</string>
-<key>CFBundleVersion</key><string>58</string>
+<key>CFBundleShortVersionString</key><string>0.9.48</string>
+<key>CFBundleVersion</key><string>59</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>
-<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUScheduledCheckInterval</key><integer>3600</integer>
+<key>SUScheduledImpatientCheckInterval</key><integer>7200</integer>
 <key>SUAutomaticallyUpdate</key><true/>
 <key>SURequireSignedFeed</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>

@@ -323,6 +323,19 @@ main{margin-bottom:15px}
 .avatar.hasLogo{background:#f3f6fa!important;border-radius:9px;font-size:0!important}
 .avatar.hasLogo .stationLogo{opacity:1}
 .avatar .stationLogo{opacity:0;position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain}
+#categoryColours{margin:0;border:0;border-top:1px solid #ffffff20;border-radius:0;background:transparent;box-shadow:none}
+#categoryColours:hover{background-color:#ffffff0e}
+#colourState{margin-left:auto}
+#updateStatus{display:block;padding:0 22px 10px;font-size:12px}
+.colourGuide #categoryTabs button::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--genre);margin-right:7px;vertical-align:1px}
+.colourGuide #categoryTabs button.picked{background:linear-gradient(135deg,#ffffff50,transparent),var(--genre);color:#101927}
+.colourGuide #categoryTabs button.picked::before{background:#101927}
+.colourGuide .row .station{position:relative}
+.colourGuide .row .station::before{position:absolute;content:'';left:3px;top:17%;height:66%;width:4px;border-radius:4px;background:var(--genre)}
+.colourGuide .row:not(.watchRow) .slot:not(.padFocus){background-color:color-mix(in srgb,var(--genre) 12%,transparent)}
+.colourGuide .row:not(.watchRow) .slot:is(.current,.chosen):not(.padFocus){background-color:color-mix(in srgb,var(--genre) 24%,transparent)}
+.colourGuide .row:not(.watchRow) .slot small{color:color-mix(in srgb,var(--genre) 68%,white)}
+.colourGuide .row .slot:not(.padFocus):hover{background-color:color-mix(in srgb,var(--genre) 30%,transparent)}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -347,11 +360,13 @@ main{margin-bottom:15px}
 </dialog>
 <dialog id=settings aria-labelledby=settingsTitle>
 <div class=settingsHead><h2 id=settingsTitle>Settings</h2><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
+<small id=updateStatus></small>
 <div class=settingsBody>
 <section class=settingCard aria-label="Guide preferences">
 <div class=settingRow><strong>Guide size</strong>
 <div id=sizeOptions role=group aria-label="Guide size"><button id=size-auto>Auto</button><button id=size-compact>Compact</button><button id=size-large>Large</button><button id=size-extra>Extra large</button></div>
 </div>
+<button id=categoryColours class=serviceToggle role=switch aria-checked=true><strong>Colour categories</strong><span id=colourState>On</span></button>
 <div class=settingRow><strong>Guide source</strong>
 <div id=guideSource role=group aria-label="Guide source"><button id=mine>My guide</button><button id=demo>Sample guide</button></div>
 </div>
@@ -868,6 +883,13 @@ function ipGuidePaint(run=ipGuideRun){
  if(run.timer){clearTimeout(run.timer);run.timer=null}
  const dirty=run.dirty
  if(!dirty?.size)return
+ let membershipChanged=false
+ for(const c of dirty){
+   const old=genreCache.get(c)
+   genreCache.delete(c)
+   if(old&&old.join()!==genres(c).join())membershipChanged=true
+ }
+ if(membershipChanged){dirty.clear();guide();if(channels[index]?.iptv)details();return}
  if(dirty.has(channels[index]))details()
  if(renderedGuide?.channels!==channels){dirty.clear();guide();return}
  const now=sec()
@@ -1690,7 +1712,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 function numberBlocked(){
@@ -2087,7 +2109,94 @@ if(document.addEventListener){
 
 const allCategory='All Channels'
 let category=allCategory
-const categoryOrder=[allCategory,liveCategory,'Twitch','IPTV-ORG','News','Sports','Gaming','Technology','Entertainment','Music','Film & TV','Education','How-to & Style','Travel','Autos','Pets & Animals','People & Blogs','Other']
+const categoryPalette={
+ 'All Channels':'#e3ebfb','Live now':'#ff7979',Twitch:'#c6a1ff','IPTV-ORG':'#68e7de',
+ News:'#78bcff',Sports:'#79e693',Gaming:'#c69aff',Technology:'#59d9ff',Entertainment:'#ff97d6',
+ Movies:'#ffad70','TV Series':'#aaaaff',Comedy:'#ffdc61',Kids:'#66efc2',Animation:'#f3a9ff',
+ Documentaries:'#a5d47d',Music:'#ff89ae','Film & TV':'#ffbc96',Education:'#82dfeb',
+ 'How-to & Style':'#f6c3e9',Travel:'#56e2c2',Autos:'#ffa38d','Pets & Animals':'#c3e875',
+ 'People & Blogs':'#a3bffc',Weather:'#93ecff',Business:'#81d6b9',Lifestyle:'#ebb1cf',
+ Cooking:'#f6bf6c',Family:'#b7dcfc',Culture:'#eeb9ff',Religion:'#ddd0ac',Other:'#afbdd2'
+}
+const categoryOrder=Object.keys(categoryPalette)
+let categoryColours=true,ipCatalog={}
+function colourSetting(){
+ document.body.classList[categoryColours?'add':'remove']('colourGuide')
+ $('categoryColours').setAttribute?.('aria-checked',String(categoryColours))
+ $('colourState').textContent=categoryColours?'On':'Off'
+}
+$('categoryColours').onclick=()=>{
+ categoryColours=!categoryColours
+ colourSetting()
+ preferences()
+}
+const ipLabels={
+ news:'News',legislative:'News',sports:'Sports',gaming:'Gaming',technology:'Technology',
+ entertainment:'Entertainment',movies:'Movies',classic:'Film & TV',series:'TV Series',comedy:'Comedy',
+ kids:'Kids',animation:'Animation',documentary:'Documentaries',music:'Music',education:'Education',
+ science:'Education',travel:'Travel',outdoor:'Travel',auto:'Autos',weather:'Weather',business:'Business',
+ lifestyle:'Lifestyle',cooking:'Cooking',family:'Family',culture:'Culture',religious:'Religion'
+}
+const epgLabels={
+ 'news & information':'News',children:'Kids',animated:'Animation',movie:'Movies',anime:'Animation',
+ 'anime series':'Animation','home & lifestyle':'Lifestyle','food & cooking':'Cooking',
+ 'family viewing':'Family','game show':'Entertainment',reality:'Entertainment',variety:'Entertainment',
+ 'late night comedies':'Comedy','fails & pranks':'Comedy','talk':'Entertainment',
+ drama:'TV Series','crime drama':'TV Series',western:'TV Series','science fiction':'TV Series'
+}
+const stationHints=[
+ ['News',/\b(news|headlines|cnn|cnbc|msnbc|newscast|breaking news|radio-canada info|bbc world)\b/i],
+ ['Sports',/\b(sports?|sportsnet|espn|awsn|dazn|tsn|nhl|nba|nfl|fifa|soccer|football|baseball|hockey|golf|darts|ufc|wrestling)\b/i],
+ ['Comedy',/\b(comedy|sitcoms?|funniest|stand.up|comédie)\b/i],
+ ['Kids',/\b(kids|children|junior|preschool)\b/i],
+ ['Animation',/\b(cartoons?|anime|animation|animated)\b/i],
+ ['Movies',/\b(movies?|films?|cinema|cinéma|thrillers?)\b/i],
+ ['Documentaries',/\b(documentaries|documentary|history|true crime|docuseries)\b/i],
+ ['Cooking',/\b(kitchen|food|cook(?:ing)?|recipes?)\b/i],
+ ['Music',/\b(music|concerts?|radio|mtv|vevo)\b/i],
+ ['Weather',/\b(weather|météo)\b/i],
+ ['TV Series',/\b(drama|soap operas?|tv series|sitcom)\b/i]
+]
+function ipGenres(c){
+ const votes=new Map()
+ for(const [, ,title,tags] of c.schedule||[]){
+   const labels=new Set()
+   for(const tag of Array.isArray(tags)?tags:[]){
+     const key=String(tag).toLowerCase()
+     const label=ipLabels[key]||epgLabels[key]
+     if(label)labels.add(label)
+   }
+   if(!labels.size){
+     const hint=stationHints.find(([,re])=>re.test(title))?.[0]
+     if(hint)labels.add(hint)
+   }
+   for(const label of labels)votes.set(label,(votes.get(label)||0)+1)
+ }
+ const official=(ipCatalog[c.tvg?.split('@')[0]]||[]).map(tag=>ipLabels[tag]).filter(Boolean)
+ const hint=stationHints.find(([,re])=>re.test(c.name))?.[0]
+ const ranked=[...votes].sort((a,b)=>b[1]-a[1])
+ const popular=ranked.filter(([,n])=>n>=Math.max(1,(c.schedule?.length||0)*0.35)).map(([g])=>g)
+ const labels=new Set(official)
+ if(!labels.size&&hint)labels.add(hint)
+ if(!labels.size||labels.has('TV Series')||labels.has('Entertainment')){
+   for(const g of popular.slice(0,2))labels.add(g)
+ }
+ if(!labels.size)labels.add('Other')
+ return [...labels]
+}
+function guideGenre(c){
+ if(c===xboxChannel)return 'Gaming'
+ if(c===newsChannel)return 'News'
+ if(isMix(c)||c===laterChannel)return allCategory
+ if(c.music)return 'Music'
+ if(c.twitch)return 'Twitch'
+ if(c.stream&&!c.iptv)return liveCategory
+ const labels=genres(c)
+ return labels.includes(category)?category:labels[0]
+}
+function colourCode(element,label){
+ element.style.setProperty?.('--genre',categoryPalette[label]||categoryPalette.Other)
+}
 const videoGenres={1:'Film & TV',2:'Autos',10:'Music',15:'Pets & Animals',17:'Sports',19:'Travel',20:'Gaming',22:'People & Blogs',23:'Entertainment',24:'Entertainment',25:'News',26:'How-to & Style',27:'Education',28:'Technology',29:'Other',30:'Film & TV',43:'Film & TV'}
 const genreHints=[
  ['Sports',/\b(sports?|sportsnet|espn|highlights? of the game|nhl|nba|mlb|nfl|mls|fifa|soccer|football|baseball|golf|hockey|basketball|ufc|wrestling|formula 1|premier league|canucks|tsn)\b/i],
@@ -2107,6 +2216,11 @@ const genreHints=[
 const genreCache=new WeakMap()
 function genres(c){
  if(genreCache.has(c))return genreCache.get(c)
+ if(c.iptv){
+   const labels=ipGenres(c)
+   genreCache.set(c,labels)
+   return labels
+ }
  const votes=new Map(),hint=text=>genreHints.find(([,re])=>re.test(text))?.[0]
  const add=(label,n)=>{if(label)votes.set(label,(votes.get(label)||0)+n)}
  for(const v of c.videos)add(videoGenres[v[3]]||hint(v[1]),1)
@@ -2125,14 +2239,17 @@ function categoryCounts(){
  if(c===newsChannel&&available(c))counts.set('News',(counts.get('News')||0)+1)
  if(c===laterChannel||isMix(c))continue
  if(c===xboxChannel){counts.set('Gaming',(counts.get('Gaming')||0)+1);continue}
- if(c.iptv){counts.set('IPTV-ORG',(counts.get('IPTV-ORG')||0)+1);continue}
+ if(c.iptv){
+   for(const label of ['IPTV-ORG',...genres(c)])counts.set(label,(counts.get(label)||0)+1)
+   continue
+ }
  if(c.music){counts.set('Music',(counts.get('Music')||0)+1);continue}
  if(c.stream){if(c.twitch)counts.set('Twitch',(counts.get('Twitch')||0)+1);counts.set(liveCategory,(counts.get(liveCategory)||0)+1);continue}
  for(const g of genres(c))counts.set(g,(counts.get(g)||0)+1)
  }
  return counts
 }
-function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV-ORG');if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV-ORG'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
 function listed(c){if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
@@ -2142,6 +2259,7 @@ function paintCategories(){
  let current
  for(const name of categoryOrder.filter(x=>counts.has(x))){
  const b=el(rail,'button',name===category?'picked':'',name)
+ colourCode(b,name)
  el(b,'span','',String(counts.get(name)))
  b.setAttribute?.('aria-pressed',String(name===category))
  b.onclick=()=>switchCategory(name)
@@ -2282,6 +2400,7 @@ function guide(){
  row.classList.add('watchRow')
  b.title=c.name+' · Select to preview in Dial · Select again for fullscreen'
  }
+ colourCode(row,guideGenre(c))
  row.channel=i;if(row.firstElementChild)rows.set(i,row)
  el(b,'small','',channelNumber(c,i,liveCount))
  let a=el(b,'span','avatar',c.icon?'':c.name[0]);a.style.backgroundColor=['#ffa798','#9dcafa','#c7a2ff','#ffe08c','#8fe3cc'][i%5]
@@ -2743,7 +2862,10 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
  showSize(key)
  window.webkit.messageHandlers.lineup.postMessage('size:'+key)
 }
-function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations=''){
+function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={}){
+ ipCatalog=catalog
+ categoryColours=prefs.categoryColours!==false
+ colourSetting()
  twitchEnabled=prefs.twitchEnabled!==false;twitchUI()
  musicEnabled=prefs.musicEnabled!==false;showMusicSetting()
  ipAutoHide=prefs.ipAutoHide===true
@@ -2765,6 +2887,11 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
  if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")
 }
+function updateStatusLabel(){
+ if($('settings').open)window.webkit.messageHandlers.lineup.postMessage('updateStatus')
+}
+$('settings').addEventListener?.('toggle',updateStatusLabel)
+setInterval(updateStatusLabel,15000)
 restore([]);window.webkit.messageHandlers.lineup.postMessage('read')
 setInterval(tick,1000)
 </script>

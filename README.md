@@ -21,7 +21,7 @@ Try the sample guide or follow [account setup and controls](README.txt). Each us
 
 ## Updates
 
-Install 0.9.40 or newer once to enable updates. Dial checks the latest GitHub Release daily and enables automatic updates by default. To check immediately, choose **Check for Updates…** in Settings or the Dial menu. Sparkle verifies the signed feed and archive. Publishing source alone does not update installed apps.
+Install 0.9.40 or newer once to enable updates. Starting with 0.9.48, Dial checks at launch and hourly while open when automatic checks are enabled. Background downloads are enabled by default. Updates normally install when you quit. Settings shows the last check or an update waiting to install. To check immediately, choose **Check for Updates…** in Settings or the Dial menu. Sparkle verifies the signed feed and archive. Publishing source alone does not update installed apps.
 
 ## Build and test
 

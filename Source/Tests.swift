@@ -970,3 +970,35 @@ testAutoScan().catch(e=>{scanPassed=e.toString()+' '+e.stack})
 """#)
 guard js.evaluateScript("scanPassed===true")!.toBool() else { print(js.evaluateScript("String(scanPassed)")!.toString()!);exit(1) }
 print("PASS background station checks, backup success, offline, recovery, manual hides and cancellation")
+js.evaluateScript(#"""
+{
+ const row=(name,tvg='',schedule=[])=>({name,tvg,id:'iptv:'+name,iptv:true,stream:{},videos:[],schedule})
+ const sports=row('Sports test','Example.ca@HD'),news=row('Global News BC'),other=row('Unknown station')
+ const kids=row('Junior TV','Kids.ca@SD')
+ const series=row('Shows','',[ [sec(),sec()+600,'Episode 1',['Series','Comedy']] ])
+ ipCatalog={'Example.ca':['sports','sports'],'Kids.ca':['kids','animation']}
+ channels=[sports,news,kids,other,series]
+ hiddenIds.clear();ipHidden.clear();category=allCategory
+ assert(categoryCounts().get('IPTV-ORG')===5&&categoryCounts().get('Sports')===1)
+ assert(genres(news)[0]==='News'&&genres(other)[0]==='Other')
+ assert(genres(series).includes('TV Series')&&genres(series).includes('Comedy'))
+ assert(genres(kids).includes('Animation')&&genres(kids).includes('Kids'))
+ category='Animation';assert(inCategory(kids)&&!inCategory(sports)&&guideGenre(kids)==='Animation')
+ category='IPTV-ORG';assert(channels.every(inCategory))
+ hiddenIds.add(kids.id);assert(!categoryCounts().has('Animation')&&categoryCounts().get('IPTV-ORG')===4)
+ hiddenIds.clear()
+ let prefs
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
+ categoryColours=true;$('categoryColours').onclick()
+ assert(!prefs.categoryColours&&$('colourState').textContent==='Off'&&category==='IPTV-ORG')
+ assert(categoryOrder.every(c=>/^#[0-9a-f]{6}$/i.test(categoryPalette[c])))
+ assert(new Set(Object.values(categoryPalette)).size===categoryOrder.length)
+ const before=categoryCounts().get('Music')
+ other.schedule=[[sec(),sec()+600,'Live',['Music']]]
+ const r=ipGuideRun={revision:ipRevision,dirty:new Set([other])}
+ ipGuidePaint(r)
+ assert(!before&&categoryCounts().get('Music')===1&&inCategory(other))
+ ipGuideRun=null
+}
+"""#)
+print("PASS IPTV station and EPG genres, multiple categories, hidden counts, unique colours, preference and live recategorization")

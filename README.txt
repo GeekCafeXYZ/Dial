@@ -1,4 +1,4 @@
-Dial 0.9.47 • Apple silicon Mac
+Dial 0.9.48 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -153,3 +153,6 @@ Pluto TV playlists use native channel IDs to match regional XMLTV listings, incl
 
 Settings → IPTV-ORG → Auto-hide unavailable streams is off by default. When enabled, Dial checks HLS playlists in the background at startup, when adding a playlist, and on hourly or manual refresh. This contacts stream providers without playing media. Automatically hidden stations return after a successful check. Inconclusive checks leave visibility unchanged. Dial also checks playback when you tune a station. If no feed starts within 20 seconds per attempt, the station moves to Hidden Channels. Restore one there or turn the switch off to restore all automatically hidden stations. Manually hidden stations stay hidden. Missing programme listings alone never hide a station.
 Programme listings appear in the open guide as downloads arrive. You can leave Settings while the update runs.
+
+IPTV channels appear under IPTV-ORG and their matching guide categories. Dial uses a bundled IPTV-ORG category index, station names and programme tags as schedules arrive. A station may appear in several categories. Settings → Colour categories hides or shows the colour cues without changing filters.
+Dial checks for new releases at launch and hourly while running. Settings shows the latest check or an update ready to install when Dial quits.

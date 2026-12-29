@@ -357,6 +357,14 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         guard m.frameInfo.isMainFrame,let host=m.webView,host===window.contentView else{return}
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
+        if s=="updateStatus",host===guideView {
+            let updater=updaterController.updater
+            let last=updater.lastUpdateCheckDate.map {DateFormatter.localizedString(from:$0,dateStyle:.short,timeStyle:.short)}
+            let mode=updater.automaticallyChecksForUpdates ? (updater.automaticallyDownloadsUpdates ? "Automatic updates on" : "Automatic checks on") : "Automatic checks off"
+            let status=updateStatus.pending.map{"Dial "+$0+" downloaded · Installs when you quit"} ?? (mode+(last.map{" · Last check "+$0} ?? ""))
+            host.callAsyncJavaScript("document.getElementById('updateStatus').textContent=statusText",arguments:["statusText":status],in:nil,in:.page,completionHandler:nil)
+            return
+        }
         if s=="updates",host===guideView {updaterController.checkForUpdates(nil);return}
         if s=="typing" || s=="tuning" {
             typing=s=="typing"
@@ -413,8 +421,9 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         if s == "read" {
             let raw = d.string(forKey:"channels") ?? "[]"
+            let categories=Bundle.main.url(forResource:"categories",withExtension:"json").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? "{}"
             let stations=d.string(forKey:"stingrayDirectory") ?? Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
-            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations)",arguments:["stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
+            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations,JSON.parse(categories))",arguments:["categories":categories,"stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
         } else if s.first == "[" && s.utf8.count < 15000000 {d.set(s,forKey:"channels")}
     }
     func webView(_ w:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void){
@@ -458,7 +467,22 @@ xboxMenu.addItem(withTitle:"Retry Remote Play",action:#selector(Host.retryXbox),
 xboxMenu.addItem(withTitle:"Return to Guide",action:#selector(Host.leaveXbox),keyEquivalent:"").target=host
 xboxMenu.addItem(withTitle:"Forget Preferred Console",action:#selector(Host.forgetConsole),keyEquivalent:"").target=host
 app.mainMenu = menu
-let updaterController = SPUStandardUpdaterController(startingUpdater:true,updaterDelegate:nil,userDriverDelegate:nil)
+final class UpdateStatus:NSObject,SPUUpdaterDelegate {
+    var pending:String?
+    func updater(_ updater:SPUUpdater,willInstallUpdateOnQuit item:SUAppcastItem,immediateInstallationBlock immediateInstallHandler:@escaping ()->Void)->Bool {
+        pending=item.displayVersionString
+        return false
+    }
+}
+let updateStatus=UpdateStatus()
+let updaterController = SPUStandardUpdaterController(startingUpdater:false,updaterDelegate:updateStatus,userDriverDelegate:nil)
+let launchUpdater=NotificationCenter.default.addObserver(forName:NSApplication.didFinishLaunchingNotification,object:app,queue:.main){ _ in
+    updaterController.startUpdater()
+    let updater=updaterController.updater
+    if updater.automaticallyChecksForUpdates && !updater.sessionInProgress {
+        updater.checkForUpdatesInBackground()
+    }
+}
 let updateItem = NSMenuItem(title:"Check for Updates…",action:#selector(SPUStandardUpdaterController.checkForUpdates(_:)),keyEquivalent:"")
 updateItem.target = updaterController
 menu.item(at:0)?.submenu?.insertItem(updateItem,at:0)
