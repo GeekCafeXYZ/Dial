@@ -99,7 +99,7 @@ import WebKit
         config.userContentController.addUserScript(WKUserScript(source:playback,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         config.mediaTypesRequiringUserActionForPlayback=[]
         config.applicationNameForUserAgent="Version/18.0 Safari/605.1.15"
-        let name=UserDefaults.standard.string(forKey:Self.choiceKey) ?? ""
+        let name=DialPreferences.store.string(forKey:Self.choiceKey) ?? ""
         let preferred=String(decoding:try! JSONEncoder().encode(name),as:UTF8.self)
         let code=try! String(contentsOf:Bundle.main.url(forResource:"Xbox",withExtension:"js")!,encoding:.utf8)
         config.userContentController.add(self,contentWorld:Self.world,name:"consoleChoice")
@@ -114,7 +114,7 @@ import WebKit
         guard m.frameInfo.isMainFrame,m.webView===current,let u=m.frameInfo.request.url,u.scheme=="https",
               ["xbox.com","www.xbox.com","play.xbox.com"].contains(u.host ?? ""),
               let name=m.body as? String,!name.isEmpty,name.count<=100 else{return}
-        UserDefaults.standard.set(name,forKey:Self.choiceKey)
+        DialPreferences.store.set(name,forKey:Self.choiceKey)
     }
     func close(_ message:String=""){
         guard let web=page else{return}

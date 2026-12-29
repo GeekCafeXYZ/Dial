@@ -33,6 +33,7 @@
     root.toggleAttribute('data-dial-feature', feature)
   }
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
+  let lastPosition = -1, lastProgress = performance.now(), retries = 0
   function play() {
     const api = player(), video = media()
     if (typeof api?.play === 'function') return api.play()
@@ -47,6 +48,8 @@
       else video.pause()
     } else {
       manualPause = false
+      lastProgress = performance.now()
+      retries = 0
       await play()
     }
     return true
@@ -71,11 +74,36 @@
     lastAttempt = now
     try { Promise.resolve(play()).catch(()=>{}) } catch {}
   }
-  let attempts = 0
-  const timer = setInterval(() => {
-    prepare()
-    if (++attempts >= 120) clearInterval(timer)
-  }, 500)
+  // Remain active for the lifetime of this embed. A pause from Dial is sticky,
+  // whereas a site pause or stalled decoder can recover in place.
+  const startup = performance.now()
+  function monitor() {
+    const now = performance.now()
+    if (!started) {
+      if (now - startup < 60000) prepare()
+      return
+    }
+    const video = media()
+    if (!video || manualPause || video.ended || video.error || video.seeking ||
+        document.hidden || video.currentTime !== lastPosition) {
+      lastPosition = video?.currentTime ?? -1
+      lastProgress = now
+      retries = 0
+      return
+    }
+    if (now - lastProgress < (video.paused ? 2000 : 10000)) return
+    if (now - lastAttempt < Math.min(60000, 2500 * 2 ** retries)) return
+    lastAttempt = now
+    retries = Math.min(5, retries + 1)
+    try {
+      // A stalled player can still report "playing". Re-seek only within
+      // the scheduled video and never jump back to the original tune offset.
+      if (!video.paused && video.readyState >= 2 && Math.abs(video.duration - length) <= 5)
+        video.currentTime = lastPosition
+      Promise.resolve(play()).catch(()=>{})
+    } catch {}
+  }
+  setInterval(monitor, 500)
   for (const name of ['loadedmetadata','canplay','playing','durationchange'])
     document.addEventListener(name, prepare, true)
   for (const name of ['pause','playing','seeked'])

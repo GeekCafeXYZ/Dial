@@ -339,10 +339,10 @@ func encoded(_ params:[String:String])->String {
             refreshing?.cancel()
             try await clearManagement()
             try await Vault.put("refresh",nil);token="";expiry = .distantPast
-            UserDefaults.standard.removeObject(forKey:"lastChannel")
-            UserDefaults.standard.removeObject(forKey:"liveState")
-            UserDefaults.standard.removeObject(forKey:"channels")
-            UserDefaults.standard.removeObject(forKey:"watchLater")
+            DialPreferences.store.removeObject(forKey:"lastChannel")
+            DialPreferences.store.removeObject(forKey:"liveState")
+            DialPreferences.store.removeObject(forKey:"channels")
+            DialPreferences.store.removeObject(forKey:"watchLater")
             return true
         }
         if op=="status"{return try await Vault.get("refresh") != nil}
@@ -368,10 +368,10 @@ func encoded(_ params:[String:String])->String {
                 let code=try await flow.run(config.client_id)
                 try await clearManagement()
                 try await exchange(config,["code":code,"code_verifier":flow.verifier,"redirect_uri":flow.redirect,"grant_type":"authorization_code"])
-                UserDefaults.standard.removeObject(forKey:"lastChannel")
-                UserDefaults.standard.removeObject(forKey:"liveState")
-                UserDefaults.standard.removeObject(forKey:"channels")
-                UserDefaults.standard.removeObject(forKey:"watchLater")
+                DialPreferences.store.removeObject(forKey:"lastChannel")
+                DialPreferences.store.removeObject(forKey:"liveState")
+                DialPreferences.store.removeObject(forKey:"channels")
+                DialPreferences.store.removeObject(forKey:"watchLater")
                 return true
             }
         }

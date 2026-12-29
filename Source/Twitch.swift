@@ -176,14 +176,14 @@ import WebKit
                 results[i]["icon"]=photo.url
             }
         }
-        UserDefaults.standard.set(paid,forKey:"twitchPaid")
-        UserDefaults.standard.set(names.sorted().joined(separator:", "),forKey:"twitchExtra")
+        DialPreferences.store.set(paid,forKey:"twitchPaid")
+        DialPreferences.store.set(names.sorted().joined(separator:", "),forKey:"twitchExtra")
         return ["streams":results,"warning":warning,"name":info["login"] as? String ?? "Twitch"]
     }
     func handle(_ input:JSON) async throws -> JSON {
         guard !busy else{throw Problem("Twitch is busy. Please retry.")}
         busy=true;defer{busy=false}
-        let defaults=UserDefaults.standard
+        let defaults=DialPreferences.store
         do {
             switch input["op"] as? String {
             case "status":

@@ -23,7 +23,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     var escapeMonitor:Any?
     private var restoreSpace=false
     private var lastBack:TimeInterval = -1
-    private var guideSize=GuideScale(rawValue:UserDefaults.standard.string(forKey:"guideSize") ?? "") ?? .auto
+    private var guideSize=GuideScale(rawValue:DialPreferences.store.string(forKey:"guideSize") ?? "") ?? .auto
     private weak var guideView:WKWebView?
     private func applyGuideSize(){
         guard let view=guideView,window.contentView===view,let screen=window.screen else{return}
@@ -82,7 +82,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         xbox?.close()
     }
     @MainActor @objc func forgetConsole(){
-        UserDefaults.standard.removeObject(forKey:XboxSession.choiceKey)
+        DialPreferences.store.removeObject(forKey:XboxSession.choiceKey)
         xbox?.close("Console preference cleared. Open 02 to choose again.")
     }
     private var typing=false
@@ -437,13 +437,13 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         if s=="xbox" {clearNumber();typing=false}
         if s.hasPrefix("size:"),let choice=GuideScale(rawValue:String(s.dropFirst(5))){
             guideSize=choice
-            UserDefaults.standard.set(choice.rawValue,forKey:"guideSize")
+            DialPreferences.store.set(choice.rawValue,forKey:"guideSize")
             applyGuideSize()
             return
         }
         if host===guideView,let page=TVPage(s) {clearNumber();typing=false;openTV(host,page:page);return}
         if s=="xbox" {openXbox(host);return}
-        let d = UserDefaults.standard
+        let d = DialPreferences.store
         if host===guideView,s.hasPrefix("stations:"),s.utf8.count<=500009 {
             d.set(String(s.dropFirst(9)),forKey:"stingrayDirectory")
             return

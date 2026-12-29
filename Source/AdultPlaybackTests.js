@@ -62,19 +62,32 @@ async function test(){
   f.tick()
   assert.equal(video.currentTime,55)
   await f.window.dialTogglePlayback()
-  for(let i=0;i<8;i++)f.tick()
+  for(let i=0;i<300;i++)f.tick()
   f.events.pause()
   assert.equal(isolated,true)
   assert.equal(video.paused,true)
   await f.window.dialTogglePlayback()
   assert.equal(video.paused,false)
   assert.equal(calls,3)
+  for(let i=0;i<260;i++){video.currentTime+=0.5;f.tick()}
+  assert.equal(calls,3)
+  video.paused=true
+  for(let i=0;i<6;i++)f.tick()
+  assert.equal(calls,4)
+  assert.equal(video.paused,false)
+  assert.equal(video.currentTime,185)
+  for(let i=0;i<20;i++)f.tick()
+  assert.equal(calls,5)
+  video.ended=true
+  video.paused=true
+  for(let i=0;i<160;i++)f.tick()
+  assert.equal(calls,5)
   f.events.error({target:video})
   assert.equal(isolated,false)
   const native=fixture()
   native.video={paused:true,src:'blob:test',play(){this.paused=false}}
   native.tick()
   assert.equal(native.video.paused,false)
-  console.log('PASS provider startup without a source, retry, controls, offset, manual pause, resume, native fallback and verification isolation')
+  console.log('PASS provider startup without a source, retry, controls, offset, manual pause, late pause, stall recovery, ended video, native fallback and verification isolation')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

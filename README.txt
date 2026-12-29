@@ -1,4 +1,4 @@
-Dial 1.0.10 • Apple silicon Mac
+Dial 1.0.11 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -33,7 +33,7 @@ The file picker configures one Mac user. For a developer-configured build, place
 
 TESTS (from Source with Apple command line tools)
 swift Tests.swift
-swiftc Account.swift AccountTests.swift -o /tmp/DialAccountTests && /tmp/DialAccountTests
+swiftc DialPreferences.swift Account.swift AccountTests.swift -o /tmp/DialAccountTests && /tmp/DialAccountTests
 
 GAMEPAD
 Dial accepts macOS Game Controller input when its window is active. Check for your controller name beside Dial. The white outline shows where Select will act. Depending on your controller and macOS button mapping, face buttons may follow position rather than the printed label.
@@ -61,7 +61,7 @@ Open Settings → In-app unsubscribe → Enable with Google. Choose the same You
 Once enabled, select Unsubscribe. Dial checks the subscription under both grants and shows a native confirmation with the channel name. Cancel is selected by default. Use the D-pad to switch choices, A to confirm or B to cancel. Only a confirmed YouTube success removes the channel locally. Forget permission on this Mac clears local access. For Google-side revocation visit https://myaccount.google.com/connections.
 
 Offline tests in Source use mocked responses and in-memory credentials:
-swiftc -D MOCK_MANAGEMENT Account.swift ManagementTests.swift -o /tmp/DialManagementTests && /tmp/DialManagementTests
+swiftc -D MOCK_MANAGEMENT DialPreferences.swift Account.swift ManagementTests.swift -o /tmp/DialManagementTests && /tmp/DialManagementTests
 
 
 SHORTS FILTER
@@ -121,7 +121,7 @@ TWITCH LIVE CHANNELS • 0.9.20
 5. Tokens are stored in macOS Keychain. Disconnect removes the local login. To revoke access at Twitch visit https://www.twitch.tv/settings/connections.
 
 Simulated Twitch checks from Source
-swiftc -D MOCK_MANAGEMENT Account.swift Twitch.swift TwitchTests.swift -o /tmp/DialTwitchTests && /tmp/DialTwitchTests
+swiftc -D MOCK_MANAGEMENT DialPreferences.swift Account.swift Twitch.swift TwitchTests.swift -o /tmp/DialTwitchTests && /tmp/DialTwitchTests
 
 0.9.22 • Xbox loading screen, controller label alignment, dark Sync text, and Twitch creator profile images.
 
@@ -171,6 +171,7 @@ IPTV-ORG
 Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
 Channels start at 4000 in subscription order. The IPTV guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Select the station or its current programme to tune in. Select a future listing for its scheduled time and any description supplied by the provider.
 Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Update guide requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
+Dial saves app preferences in ~/Library/Preferences/ca.geekcafe.dial.plist. Earlier preferences are not imported.
 Dial stores playlists and schedules locally in ~/Library/Application Support/ca.dforward.dial/EPG. Cached listings are refreshed every four hours while Dial runs. Direct requests reveal the requested channel and date and your IP address to the provider. Switching off a playlist stops new requests for channels exclusive to it.
 https://github.com/iptv-org/iptv/tree/master/streams
 https://github.com/iptv-org/epg/blob/master/GUIDES.md
