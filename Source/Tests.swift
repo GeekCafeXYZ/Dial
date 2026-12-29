@@ -361,6 +361,7 @@ assert(channels[1]===xboxChannel&&channels.filter(x=>x===xboxChannel).length===1
 """#)
 print("PASS Xbox 02, category routing, one launch per selection, controller isolation, return, live refresh")
 js.evaluateScript(#"""
+const originalConnect=connect
 let quotaPass=false
 async function testQuotaRecovery(){
  const first=Date.parse('2026-12-26T22:00:00Z')/1000
@@ -385,7 +386,7 @@ async function testQuotaRecovery(){
  assert(calls===3&&liveSources.length===1&&quotaUntil>sec()&&cache.quotaUntil===quotaUntil)
  await checkLive();assert(calls===5&&category===allCategory&&!categoryCounts().has('Live links'))
  resetLive();liveCache=cache;await connect('startup')
- assert(calls===8&&quotaUntil>sec())
+ assert(calls===7&&quotaUntil>sec()&&guideRetryAt>sec())
  clock=quotaUntil+2;quota=false
  await pollLive();assert(playlists===1&&broadcasts.length===1&&broadcasts[0].number===14)
  fullSyncAt=sec();saveLive();resetLive();liveCache=cache
@@ -1325,3 +1326,48 @@ testScheduledChannels().catch(e=>{adultChecks=String(e)+' '+e.stack})
 """#)
 guard js.evaluateScript("adultChecks===true")!.toBool() else {print(js.evaluateScript("String(adultChecks)")!.toString()!);exit(1)}
 print("PASS scheduled adult channel metadata, offset, preview, fullscreen, future info, restart, live, rollover, isolation, failure and cancellation")
+js.evaluateScript(#"""
+let partialGuidePass=false
+async function checkPartialGuide(){
+ connect=originalConnect
+ resetLive();signed=true;pinLater=true;active=false;armed=null;category=allCategory
+ hiddenIds.clear();adultEnabled=false;musicEnabled=false;ipRows=[];twitchRows=[]
+ restore([fixture('s22',['20'])])
+ $('settings').showModal()
+ const stored=[],reads=[]
+ let limit=true
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('['))stored.push(JSON.parse(s))}
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+   if(m.op==='status')return true
+   const p=m.params
+   if(m.route==='subscriptions')return JSON.stringify({items:Array.from({length:23},(_,i)=>({snippet:{title:'Creator',resourceId:{channelId:'s'+i}}}))})
+   if(m.route==='channels')return JSON.stringify({items:p.id.split(',').map(id=>({id,snippet:{title:id},contentDetails:{relatedPlaylists:{uploads:id}}}))})
+   if(m.route==='playlistItems'){
+     reads.push(p.playlistId)
+     if(limit&&p.playlistId==='s21')throw Error('YouTube 403 · quotaExceeded')
+     return JSON.stringify({items:[{contentDetails:{videoId:'abcdefghijk'}}]})
+   }
+   if(m.route==='videos')return JSON.stringify({items:[{id:'abcdefghijk',snippet:{title:'show',liveBroadcastContent:'none'},status:{embeddable:true},contentDetails:{duration:'PT10M'}}]})
+   throw Error('unexpected API')
+ }
+ await sync(false,true)
+ assert(stored[0].filter(c=>!c.pendingGuide).length===20)
+ const interrupted=stored[stored.length-1]
+ assert(interrupted.length===23&&interrupted.filter(c=>c.pendingGuide).length===2)
+ assert(interrupted[22].videos[0][1]==='regular video')
+ assert(channels.some(c=>c.id==='s20'&&available(c))&&$('settings').open)
+ assert(guideRetryAt>sec()&&!fullSyncAt&&$('status').textContent.includes('21 of 23'))
+ restore(interrupted)
+ limit=false;reads.length=0
+ await retryGuide()
+ assert(reads.length===0)
+ clock=guideRetryAt+1
+ await retryGuide()
+ if(reads.join(',')!=='s21,s22'||fullSyncAt!==sec()||guideRetryAt)throw Error(JSON.stringify({reads,fullSyncAt,now:sec(),guideRetryAt,busy,signed,submitting,changingPermission,msg:$('status').textContent}))
+ assert(saved.length===23&&saved.every(c=>!c.pendingGuide&&c.videos[0][1]==='show'))
+ partialGuidePass=true
+}
+checkPartialGuide().catch(e=>partialGuidePass=String(e)+' '+e.stack)
+"""#)
+guard js.evaluateScript("partialGuidePass===true")!.toBool() else {print(js.evaluateScript("String(partialGuidePass)")!.toString()!);exit(1)}
+print("PASS checkpoint after 20, quota interruption after 21, open guide, previous listings, restart and pending-only resume")

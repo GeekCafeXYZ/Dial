@@ -271,7 +271,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 if !page.isHidden,!page.isLoading,page.url?.path==request.url?.path,
                    let state=(try? result.get()) as? [String:Any],
                    let position=state["position"] as? Double,position.isFinite,position>=0,position<Double(length),
-                   let reason=state["reason"] as? String,["error","seek","buffer","clock","pause","frames"].contains(reason) {
+                   let reason=state["reason"] as? String,["empty","error","seek","buffer","clock","pause","frames"].contains(reason) {
                     // Give an independent later stall its own retries only after real progress.
                     if let lastReload,position >= lastReload+20 {next=2}
                     if next==0 {

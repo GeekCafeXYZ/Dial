@@ -1686,7 +1686,7 @@ function playTwitch(){
 const liveCategory='Live now'
 let broadcasts=[],liveWatch=new Map(),liveSources=[],scanID=0,scanning=false,checking=false,nextDiscovery=0,liveFailure='',liveChecked=0
 const ownerId=c=>c.owner||c.id
-let fullSyncAt=0,discoveredAt=0,quotaUntil=0,progress='',liveCache=null
+let guideRetryAt=0,fullSyncAt=0,discoveredAt=0,quotaUntil=0,progress='',liveCache=null
 const quotaError=e=>/quotaExceeded|dailyLimitExceeded/i.test(String(e?.message||e))
 function quotaReset(now){
  const day=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'numeric',day:'numeric'})
@@ -1762,7 +1762,7 @@ async function liveSearch(sources,run,manual){
 function saveLive(){
  if(!signed||!pinLater)return
  const rows=broadcasts.map(c=>[c.owner,c.number,c.stream.id,c.stream.name,c.stream.start,c.stream.verified||0])
- const state={searchState,limitedSearch,fullSyncAt,discoveredAt,quotaUntil,checked:liveChecked,rows,watch:[...liveWatch]}
+ const state={searchState,limitedSearch,guideRetryAt,fullSyncAt,discoveredAt,quotaUntil,checked:liveChecked,rows,watch:[...liveWatch]}
  window.webkit.messageHandlers.lineup.postMessage('live:'+JSON.stringify(state))
 }
 function liveInterval(){return Math.max(7200,Math.ceil(liveSources.length*86400/4400))}
@@ -1883,7 +1883,7 @@ function endBroadcast(id){
 }
 function resetLive(){
  limitedSearch=false;searchState={until:0,used:0,at:0,checked:{},history:{}}
- liveCache=null;fullSyncAt=discoveredAt=quotaUntil=0;progress=''
+ liveCache=null;guideRetryAt=fullSyncAt=discoveredAt=quotaUntil=0;progress=''
  scanID++;broadcasts=[];liveWatch.clear();liveSources=[];liveFailure='';liveChecked=0;scanning=checking=false;nextDiscovery=0
 }
 async function liveAPI(route,params){
@@ -2286,28 +2286,27 @@ function externalOnly(c){
 function rowMatches(c){
  return inCategory(c)||(externalOnly(c)&&(category===allCategory||genres(c).includes(category)))
 }
-async function recoverMissing(api,list){
- const ids=new Set(list.map(c=>c.id))
- const empty=saved.filter(c=>ids.has(c.id)&&visible(c)&&!c.videos.length&&c.regularSource)
- const recovered=new Map()
- for(const c of empty){
- if(removedInSync.has(c.id))continue
- const fresh={id:c.id,name:c.name,icon:c.icon}
- try{await populateChannel(api,fresh,'UU'+c.id.slice(2))}
- catch(e){if(/quotaExceeded|dailyLimitExceeded|401/.test(e.message))throw e;continue}
- if(removedInSync.has(c.id))continue
- recovered.set(c.id,fresh)
- for(const item of new Set([c,channels.find(x=>x.id===c.id)])){
- if(!item)continue
- Object.assign(item,fresh)
- if(!fresh.regularSource)delete item.regularSource
- genreCache.delete(item)
+// Apply a checkpoint in place so a playing channel and open Settings survive.
+function installGuide(list){
+ const current=channels[index],focused=channels[padRow]?.id
+ saved=list
+ $('mine').disabled=!saved.length
+ $('demo').setAttribute?.('aria-pressed','false')
+ $('mine').setAttribute?.('aria-pressed','true')
+ rebuildNew()
+ channels=listWithLater(saved)
+ index=current?channels.findIndex(c=>c.id===current.id):-1
+ if(index<0&&current&&active&&samples.includes(current)){
+   // The playing sample stays available until the user changes channels.
+   channels.push({...current});index=channels.length-1
  }
- if(index<0&&available(c)&&channels.includes(c)){index=channels.indexOf(c);preview()}
+ if(focused)padRow=channels.findIndex(c=>c.id===focused)
+ if(index<0||(!active&&!available(channels[index]))){
+   index=channels.findIndex(available)
+   if(index<0){chooseAfter(0);return}
+   preview()
+ }else if(!active&&!armed)preview()
  guide()
- }
- if(recovered.size)window.webkit.messageHandlers.lineup.postMessage(JSON.stringify(saved))
- return recovered
 }
 
 function visible(c){return !(c.iptv&&ipMissing.has(c.id))&&manuallyVisible(c)}
@@ -3276,16 +3275,31 @@ async function connect(action){
  await checkPermission().catch(()=>{enabled=false;managementUI()})
  if(signed){
  prepareDates();buttons()
+ if(action==='startup'&&pinLater)guideRetryAt=liveCache?.guideRetryAt||0
+ if(action==='startup'&&pinLater&&!saved.length&&guideRetryAt>sec()){
+ status.textContent='YouTube quota reached. Dial will retry after the reset.'
+ $('accountButton').title=status.textContent
+ return
+ }
  if(action==='startup'&&pinLater&&saved.length){
  restoreLive()
+ if(guideRetryAt<=sec()&&saved.some(c=>c.pendingGuide)){
+   await sync(false,true)
+   return
+ }
  if(limitedSearch&&searchState.checked&&searchState.until>sec()&&searchState.at&&sec()-searchState.at<600&&broadcasts.length){quotaUntil=searchState.until;liveLabel()}
  else if(!discoveredAt||sec()>=nextDiscovery)await discoverLive()
  else await pollLive()
  if(limitedSearch&&quotaUntil>sec()){
+ if(!guideRetryAt&&(!fullSyncAt||sec()-fullSyncAt>=86400||saved.some(c=>c.pendingGuide))){guideRetryAt=quotaUntil;saveLive()}
  status.textContent='YouTube guide quota reached. Live search is active with a separate limit. Filter by creator and press the live button beside Find a channel.'
  return
  }
- if(fullSyncAt&&sec()-fullSyncAt<86400){
+ if(guideRetryAt>sec()){
+ status.textContent='YouTube quota reached. Dial will resume the guide after the reset.'
+ return
+ }
+ if(fullSyncAt>=guideRetryAt&&!saved.some(c=>c.pendingGuide)&&fullSyncAt&&sec()-fullSyncAt<86400){
  status.textContent=''
  return
  }
@@ -3299,6 +3313,13 @@ $('login').onclick=()=>connect(signed?'refresh':'login')
 $('cancel').onclick=()=>account('cancel')
 $('logout').onclick=()=>connect('logout')
 $('configure').onclick=()=>connect('configure')
+async function retryGuide(){
+ if(!signed||!guideRetryAt||sec()<guideRetryAt||busy||changingPermission||submitting)return
+ // Keep a bounded retry scheduled if the first post-reset request fails offline.
+ guideRetryAt=sec()+600
+ await connect('refresh')
+}
+setInterval(retryGuide,60000)
 async function sync(refresh,oauth=false){
  let status=$('status'),key=$('key').value.trim(),file=$('file').files[0],handle=$('handle').value.trim()
  if(!oauth&&!key){status.textContent='Enter a YouTube Data API key first.';return}
@@ -3310,9 +3331,15 @@ async function sync(refresh,oauth=false){
  if(!r.ok)throw Error('YouTube '+r.status+' · '+(j.error?.errors?.[0]?.reason||'Check key, quota and subscription visibility.'))
  return j
  }
+ let list=[],work=null,completed=0
+ function checkpoint(show){
+   const snapshot=list.filter(c=>!removedInSync.has(c.id)).map(c=>work.get(c.id))
+   window.webkit.messageHandlers.lineup.postMessage(JSON.stringify(snapshot))
+   if(show)installGuide(snapshot)
+   return snapshot
+ }
  try{
  status.textContent='Reading subscriptions…'
- let list=[]
  if(oauth){
  let pageToken=''
  do{
@@ -3340,45 +3367,54 @@ async function sync(refresh,oauth=false){
  }
  list=[...new Map(list.map(x=>[x.id,x])).values()]
  if(!list.length)throw Error('Choose a subscriptions CSV or enter a public @handle.')
- const recovered=oauth&&pinLater?await recoverMissing(api,list):new Map()
- if(oauth&&pinLater){
  const old=new Map(saved.map(c=>[c.id,c]))
- for(const c of list)c.icon=old.get(c.id)?.icon
- liveSources=list.filter(c=>regularPlaylist(c.id)&&!c.stream)
- if(sec()>=nextDiscovery||!liveChecked&&!quotaUntil)discoverLive(list)
+ const resume=oauth&&saved.some(c=>c.pendingGuide)
+ // Keep old listings until the replacement channel has finished downloading.
+ work=new Map(list.map(c=>{
+   const prior=old.get(c.id)
+   if(resume&&prior&&!prior.pendingGuide)return [c.id,prior]
+   return [c.id,{...(prior||{...c,videos:[]}),pendingGuide:true}]
+ }))
+ const pending=list.filter(c=>work.get(c.id).pendingGuide)
+ completed=list.length-pending.length
+ if(oauth&&pinLater){
+   liveSources=list.filter(c=>regularPlaylist(c.id)).map(c=>work.get(c.id))
+   fullSyncAt=0
  }
- for(let i=0;i<list.length;i+=50){
- let batch=list.slice(i,i+50)
- let info=await api('channels',{part:'snippet,contentDetails',id:batch.map(c=>c.id).join(','),maxResults:50})
- for(let c of batch){
- let item=info.items.find(x=>x.id===c.id)
- c.videos=[]
- if(!item)continue
- c.name=item.snippet.title;c.icon=item.snippet.thumbnails?.default?.url
- status.textContent='Loading '+(list.indexOf(c)+1)+' of '+list.length+' · '+c.name
- const retry=recovered.get(c.id)
- if(retry)Object.assign(c,retry,{name:c.name,icon:c.icon})
- else await populateChannel(api,c,item.contentDetails.relatedPlaylists.uploads)
+ for(let i=0;i<pending.length;i+=50){
+ const batch=pending.slice(i,i+50)
+ const info=await api('channels',{part:'snippet,contentDetails',id:batch.map(c=>c.id).join(','),maxResults:50})
+ for(const c of batch){
+ if(removedInSync.has(c.id))continue
+ const item=info.items.find(x=>x.id===c.id)
+ const fresh={...c,videos:[]}
+ if(item){
+ fresh.name=item.snippet.title;fresh.icon=item.snippet.thumbnails?.default?.url
+ status.textContent='Loading '+(completed+1)+' of '+list.length+' · '+fresh.name
+ await populateChannel(api,fresh,item.contentDetails.relatedPlaylists.uploads)
+ }
+ work.set(c.id,fresh)
+ completed++
+ if(oauth&&completed%20===0&&completed<list.length)checkpoint(true)
  }
  }
- list=list.filter(c=>!removedInSync.has(c.id))
- if(!list.some(c=>c.videos.length)&&!oauth)throw Error('No regular videos found. Your previous guide is unchanged.')
- window.webkit.messageHandlers.lineup.postMessage(JSON.stringify(list))
- if(oauth){fullSyncAt=sec();saveLive()}
- status.textContent=list.filter(available).length+' channels with regular videos · '+list.length+' subscriptions.'
- if(active||removingChannel||armed||category!==allCategory){
- if(!channels.some(c=>samples.includes(c))){saved=list;rebuildNew()}
- const updates=new Map(list.map(c=>[c.id,c]))
- for(const c of channels){
- const fresh=updates.get(c.id)
- if(fresh?.videos.some(v=>v[3]))genreCache.set(c,genres(fresh))
+ if(!oauth&&![...work.values()].some(c=>c.videos.length))throw Error('No regular videos found. Your previous guide is unchanged.')
+ const result=checkpoint(true)
+ if(oauth){
+   liveSources=result.filter(c=>regularPlaylist(c.id))
+   guideRetryAt=0;fullSyncAt=sec();saveLive()
+   if(pinLater&&(sec()>=nextDiscovery||!liveChecked&&!quotaUntil))discoverLive(result)
  }
- guide()
- }
- if(tvOpen||xboxOpen||$('filter').value||active||removingChannel||armed||category!==allCategory||$('laterBox').open||$('settings').open||$('showInfo').open||$('dialer').open){saved=list;$('mine').disabled=false;status.textContent+=' Select My guide to switch to the new lineup.';$('accountButton').title=status.textContent}
- else restore(list)
+ status.textContent=result.filter(available).length+' channels with regular videos · '+result.length+' subscriptions.'
+ $('accountButton').title=status.textContent
  }catch(e){
- status.textContent=e.message+' Your guide was kept.'
+ const partial=oauth&&work&&completed>0
+ if(partial)checkpoint(true)
+ if(oauth&&quotaError(e)){
+   guideRetryAt=quotaReset(sec());saveLive()
+ }
+ status.textContent=e.message+(partial?' · '+completed+' of '+list.length+' subscriptions saved.':' Your guide was kept.')+
+   (oauth&&quotaError(e)?' Dial will retry after the quota resets.':'')
  if(oauth){
 
  signed=await account('status')

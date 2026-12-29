@@ -35,6 +35,7 @@
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
   let lastPosition = -1, lastProgress = performance.now(), retries = 0
   let recovery = null, featureStarted = false, lastFrame = -1, lastFrameTime = 0
+  let emptySince = null
   window.dialRecovery = () => manualPause ? null : recovery
   function play() {
     const api = player(), video = media()
@@ -88,6 +89,17 @@
     const video = media()
     const feature = video && length > 0 && Math.abs(video.duration - length) <= 5
     if (feature && !video.error && !video.ended && video.readyState >= 2) featureStarted = true
+    // WebKit can lose the media source entirely (NETWORK_EMPTY, NaN duration).
+    // Keep the last good timestamp while the player has no metadata.
+    const empty = !video || (video.readyState === 0 && video.networkState === 0 && !Number.isFinite(video.duration))
+    if (empty && featureStarted && lastPosition >= 0 && lastPosition < length - 1 &&
+        !manualPause && !video?.ended && !document.hidden) {
+      emptySince ??= now
+      if (now - emptySince >= 2000) recovery = {position:lastPosition, reason:'empty'}
+      return
+    }
+    emptySince = null
+    if (recovery?.reason === 'empty') recovery = null
     // Never restart a completed programme, a manual pause or an unrelated clip.
     if (!video || manualPause || video.ended || document.hidden ||
         (!feature && !(featureStarted && video.error))) {
@@ -150,7 +162,10 @@
     document.addEventListener(name, () => syncLayers(media()), true)
   for (const name of ['error','emptied','ended'])
     document.addEventListener(name, event => {
-      if (event.target === media()) event.target.closest('#player')?.removeAttribute('data-dial-feature')
+      if (event.target === media()) {
+        if (name === 'ended') { featureStarted = false; recovery = null }
+        event.target.closest('#player')?.removeAttribute('data-dial-feature')
+      }
     }, true)
   prepare()
 })

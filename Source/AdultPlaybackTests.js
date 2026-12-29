@@ -109,6 +109,25 @@ async function test(){
     assert.equal(recovery?.reason,reason)
     assert.ok(recovery.position>=81&&recovery.position<92)
   }
+  for (const mode of ['empty','removed','temporary','manual']) {
+    const check=fixture()
+    const clip=check.video={paused:false,readyState:4,currentTime:0,duration:600,pause(){this.paused=true}}
+    check.events.playing()
+    clip.currentTime=81
+    check.tick()
+    if (mode==='manual') await check.window.dialTogglePlayback()
+    Object.assign(clip,{paused:true,readyState:0,networkState:0,duration:NaN,currentTime:0})
+    if (mode==='removed')check.video=null
+    check.tick()
+    assert.equal(check.window.dialRecovery(),null)
+    if (mode==='temporary')Object.assign(clip,{paused:false,readyState:4,duration:600,currentTime:82})
+    for(let i=0;i<6;i++)check.tick()
+    if (mode==='empty'||mode==='removed') {
+      assert.equal(check.window.dialRecovery().reason,'empty')
+      assert.equal(check.window.dialRecovery().position,81)
+    } else assert.equal(check.window.dialRecovery(),null)
+  }
+  console.log('PASS source reset at 36s, removed video, transient reset and intentional pause')
   const gap=fixture()
   gap.video={paused:false,readyState:3,currentTime:0,duration:600,
     buffered:{length:1,start:()=>45.4,end:()=>65},play(){}}
