@@ -1,4 +1,4 @@
-Dial 0.9.41 • Apple silicon Mac
+Dial 0.9.42 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -139,3 +139,10 @@ Settings → Twitch controls live Twitch channels without signing out. Use Manag
 Quit older copies before opening this version. On first use, Dial combines the Google desktop client, YouTube read-only refresh token and Twitch session in one local Keychain item. Existing items can still require individual approval during the transition. Each original is retired after its replacement is verified. Older builds cannot read the new format. Subscription management remains separate. No password is stored by Dial.
 
 For repeat local builds, provide the same valid signing identity with DIAL_SIGN_IDENTITY when running bash build.sh. The default is ad hoc, so changed builds may still require Keychain approval. Use security find-identity -v -p codesigning to list available signing identities.
+
+IPTV-ORG
+Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
+Channels start at 4000 in subscription order. The IPTV-ORG guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
+Dial refreshes enabled playlists hourly. The guide uses matching XMLTV channel IDs from the iptv-org/epg directory, with a four-hour cache for supported community guides. Coverage varies. Schedule unavailable means no matching programme was found. No channel choices are uploaded to the guide providers.
+https://github.com/iptv-org/iptv/tree/master/streams
+https://github.com/iptv-org/epg/blob/master/GUIDES.md

@@ -305,6 +305,17 @@ main{margin-bottom:15px}
 .musicRow small{color:#9df5ef}
 .musicRow .chosen{background-color:#216566}
 .musicRow .avatar{background:#83f4dc!important;font-size:20px}
+
+#ipManage{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:13px 16px;border-radius:18px;background:var(--shine),#209bb426}
+#ipManage small{display:block;font-weight:400;margin-top:3px}
+#ipCount,.ipState{margin-left:auto;color:#90f3eb}
+#ipSettings{width:min(650px,90vw);max-height:86vh;overflow:hidden}
+#ipSettings[open]{display:flex;flex-direction:column;gap:12px}
+#ipSettings h2{margin:0}
+#ipFind{width:100%}
+#ipList{overflow:auto;scroll-padding:8px;min-height:65px}
+#ipList button{margin:0 0 7px}
+#ipStatus{color:#99e9ec}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -364,10 +375,17 @@ main{margin-bottom:15px}
 <button class=serviceToggle id=twToggle role=switch aria-checked=true aria-label="Twitch"><span>Twitch<small id=twCaption>Live channels from Twitch</small></span><span id=twState>On</span></button>
 <button id=twManage>Manage Twitch</button>
 </section>
+<button id=ipManage><span>IPTV-ORG<small id=ipSummary>Choose countries and providers</small></span><span id=ipCount>Off</span> ›</button>
 <button class=serviceToggle id=musicToggle role=switch aria-checked=true aria-label="Stingray Music"><span>Stingray Music<small>Streamed from IPTV-ORG.</small></span><span id=musicState>On</span></button>
 <details id=hiddenCard ontoggle="if(this.open)hiddenList()"><summary id=hiddenCount><span>Hidden Channels<small>Restore channels to the guide</small></span><span id=hiddenTotal>0</span></summary><div id=hiddenList></div></details>
 </div>
 </dialog>
+<dialog id=ipSettings aria-labelledby=ipTitle>
+<div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
+<small>Channels start at 4000. Listings depend on guide coverage. Only HTTPS HLS streams are supported.</small>
+<input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
+<small role=status id=ipStatus>All playlists are off</small>
+<div id=ipList></div></dialog>
 <dialog id=twSettings><button id=twDone style="float:right">Done</button><h2>Twitch</h2>
 <p>See live Twitch channels in All Channels and Live now. Refreshes every two minutes.</p>
 <div id=twForm>
@@ -549,6 +567,186 @@ $('laterImport').onclick=async()=>{
 $('laterBox').oncancel=e=>{if(importingLater)e.preventDefault()}
 
 let twFilter={paid:false,extra:''}
+// IPTV-ORG subscriptions are independent of the existing Stingray music service.
+const ipSource='https://raw.githubusercontent.com/iptv-org/iptv/master/streams/'
+const ipFile=f=>typeof f==='string'&&/^[a-z]{2}(?:_[a-z0-9_]+)?\.m3u$/.test(f)&&f!=='ca_stingray.m3u'
+let ipFiles=["ad.m3u", "ae.m3u", "af.m3u", "ag.m3u", "al.m3u", "am.m3u", "ao.m3u", "ar.m3u", "at.m3u", "at_pluto.m3u", "at_samsung.m3u", "au.m3u", "au_samsung.m3u", "aw.m3u", "az.m3u", "ba.m3u", "ba_morescreens.m3u", "bb.m3u", "bd.m3u", "be.m3u", "be_samsung.m3u", "bf.m3u", "bg.m3u", "bh.m3u", "bi.m3u", "bj.m3u", "bm.m3u", "bn.m3u", "bo.m3u", "bq.m3u", "br.m3u", "br_pluto.m3u", "br_samsung.m3u", "bs.m3u", "bw.m3u", "by.m3u", "bz.m3u", "bz_nexgen.m3u", "ca.m3u", "ca_pluto.m3u", "ca_samsung.m3u", "cd.m3u", "cf.m3u", "cg.m3u", "ch.m3u", "ch_pluto.m3u", "ch_samsung.m3u", "ci.m3u", "cl.m3u", "cm.m3u", "cn.m3u", "cn_112114.m3u", "cn_cctv.m3u", "cn_cgtn.m3u", "cn_yeslivetv.m3u", "co.m3u", "cr.m3u", "cu.m3u", "cv.m3u", "cw.m3u", "cy.m3u", "cz.m3u", "de.m3u", "de_pluto.m3u", "de_rakuten.m3u", "de_samsung.m3u", "dj.m3u", "dk.m3u", "dk_pluto.m3u", "dk_samsung.m3u", "dm.m3u", "do.m3u", "dz.m3u", "ec.m3u", "ee.m3u", "eg.m3u", "eh.m3u", "er.m3u", "es.m3u", "es_pluto.m3u", "es_rakuten.m3u", "es_samsung.m3u", "es_yowi.m3u", "et.m3u", "fi.m3u", "fi_rakuten.m3u", "fi_samsung.m3u", "fj.m3u", "fm.m3u", "fo.m3u", "fr.m3u", "fr_bfm.m3u", "fr_fashiontv.m3u", "fr_groupecanalplus.m3u", "fr_groupem6.m3u", "fr_persiana.m3u", "fr_pluto.m3u", "fr_rakuten.m3u", "fr_samsung.m3u", "fr_traceplus.m3u", "ga.m3u", "ge.m3u", "gf.m3u", "gh.m3u", "gl.m3u", "gm.m3u", "gn.m3u", "gp.m3u", "gq.m3u", "gr.m3u", "gt.m3u", "gt_streamhispanatv.m3u", "gu.m3u", "gy.m3u", "hk.m3u", "hn.m3u", "hr.m3u", "ht.m3u", "hu.m3u", "id.m3u", "id_denstv.m3u", "ie.m3u", "ie_samsung.m3u", "il.m3u", "in.m3u", "in_distro.m3u", "in_doordarshan.m3u", "in_pishow.m3u", "in_samsung.m3u", "iq.m3u", "ir.m3u", "ir_telewebion.m3u", "ir_wnslive.m3u", "is.m3u", "it.m3u", "it_pluto.m3u", "it_rakuten.m3u", "it_samsung.m3u", "jm.m3u", "jo.m3u", "jp.m3u", "ke.m3u", "kg.m3u", "kh.m3u", "kh_happywatch99.m3u", "km.m3u", "kn.m3u", "kp.m3u", "kr.m3u", "kw.m3u", "kz.m3u", "la.m3u", "lb.m3u", "lc.m3u", "li.m3u", "lk.m3u", "lr.m3u", "lt.m3u", "lu.m3u", "lu_samsung.m3u", "lv.m3u", "ly.m3u", "ma.m3u", "mc.m3u", "md.m3u", "me.m3u", "mg.m3u", "mk.m3u", "ml.m3u", "mm.m3u", "mn.m3u", "mn_skygo.m3u", "mo.m3u", "mq.m3u", "mr.m3u", "mt.m3u", "mt_smashplus.m3u", "mu.m3u", "mv.m3u", "mw.m3u", "mx.m3u", "mx_amagi.m3u", "mx_multimedios.m3u", "mx_pluto.m3u", "mx_samsung.m3u", "my.m3u", "mz.m3u", "na.m3u", "nc.m3u", "ne.m3u", "ng.m3u", "ni.m3u", "nl.m3u", "nl_samsung.m3u", "no.m3u", "no_pluto.m3u", "no_samsung.m3u", "np.m3u", "nz.m3u", "nz_samsung.m3u", "om.m3u", "pa.m3u", "pe.m3u", "pe_opencaster.m3u", "pf.m3u", "pg.m3u", "ph.m3u", "ph_comclark.m3u", "pk.m3u", "pl.m3u", "pl_mediateka.m3u", "pl_rakuten.m3u", "pr.m3u", "ps.m3u", "pt.m3u", "pt_samsung.m3u", "py.m3u", "qa.m3u", "ro.m3u", "rs.m3u", "ru.m3u", "ru_15plusmg.m3u", "ru_bonustv.m3u", "ru_catcast.m3u", "ru_mylifeisgood.m3u", "ru_ntv.m3u", "ru_rt.m3u", "ru_smotrim.m3u", "ru_televizor24.m3u", "ru_tvbricks.m3u", "ru_tvteleport.m3u", "ru_zabava.m3u", "rw.m3u", "sa.m3u", "sd.m3u", "se.m3u", "se_pluto.m3u", "se_samsung.m3u", "sg.m3u", "si.m3u", "si_xploretv.m3u", "sk.m3u", "sk_antik.m3u", "sl.m3u", "sm.m3u", "sn.m3u", "so.m3u", "so_premiumfree.m3u", "sr.m3u", "ss.m3u", "st.m3u", "sv.m3u", "sx.m3u", "sy.m3u", "td.m3u", "tg.m3u", "th.m3u", "th_v2hcdn.m3u", "tj.m3u", "tl.m3u", "tm.m3u", "tn.m3u", "tr.m3u", "tr_gem.m3u", "tr_onetv.m3u", "tt.m3u", "tw.m3u", "tz.m3u", "ua.m3u", "ug.m3u", "uk.m3u", "uk_bbc.m3u", "uk_distro.m3u", "uk_pluto.m3u", "uk_rakuten.m3u", "uk_samsung.m3u", "uk_sportstribal.m3u", "us.m3u", "us_30a.m3u", "us_3abn.m3u", "us_abcnews.m3u", "us_afrolandtv.m3u", "us_amagi.m3u", "us_canelatv.m3u", "us_cbsn.m3u", "us_cineversetv.m3u", "us_distro.m3u", "us_firetv.m3u", "us_frequency.m3u", "us_glewedtv.m3u", "us_klowdtv.m3u", "us_local.m3u", "us_malimartv.m3u", "us_pbs.m3u", "us_plex.m3u", "us_pluto.m3u", "us_roku.m3u", "us_samsung.m3u", "us_sofast.m3u", "us_ssh101.m3u", "us_stirr.m3u", "us_tcl.m3u", "us_tubi.m3u", "us_turner.m3u", "us_uplynk.m3u", "us_vegasplus.m3u", "us_vizio.m3u", "us_wcetv.m3u", "us_wfmz.m3u", "us_wowza.m3u", "us_xumo.m3u", "uy.m3u", "uz.m3u", "va.m3u", "vc.m3u", "ve.m3u", "vg.m3u", "vi.m3u", "vn.m3u", "ws.m3u", "xk.m3u", "ye.m3u", "yt.m3u", "za.m3u", "za_freevisiontv.m3u", "zm.m3u", "zw.m3u"],ipSelected=[],ipRows=[],ipLists=new Map(),ipRevision=0,ipRequest=null
+const ipNames=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames(['en'],{type:'region'}):null
+function ipLabel(file){
+ const [country,...brands]=file.slice(0,-4).split('_')
+ return [ipNames?.of(country.toUpperCase())||country.toUpperCase(),...brands.map(x=>x[0].toUpperCase()+x.slice(1))].join(' · ')
+}
+function ipStatus(note=''){
+ const n=ipSelected.length
+ $('ipCount').textContent=n?String(n):'Off'
+ $('ipSummary').textContent=n?n+' selected  ·  '+ipRows.length+' channels':'Choose countries and providers'
+ $('ipStatus').textContent=note||(!n?'All playlists are off':ipRows.length+' channels  ·  '+ipRows.filter(c=>c.schedule.length).length+' with listings')
+}
+function ipMenu(){
+ const area=$('ipList'),q=$('ipFind').value.toLowerCase().trim()
+ area.replaceChildren()
+ const files=[...new Set([...ipSelected,...ipFiles])].map(f=>[f,ipLabel(f)])
+ files.sort(([a,x],[b,y])=>Number(ipSelected.includes(b))-Number(ipSelected.includes(a))||x.localeCompare(y))
+ for(const [f,label] of files){
+   if(!(label+' '+f).toLowerCase().includes(q))continue
+   const b=el(area,'button','serviceToggle'),name=el(b,'span','',label)
+   el(name,'small','',f)
+   const state=el(b,'span','ipState')
+   b.setAttribute('role','switch')
+   function mark(){
+     const on=ipSelected.includes(f)
+     b.setAttribute('aria-checked',String(on));state.textContent=on?'On':'Off'
+   }
+   mark()
+   b.onclick=()=>{
+     ipSelected=ipSelected.includes(f)?ipSelected.filter(x=>x!==f):[...ipSelected,f]
+     mark();preferences();refreshIPTV(false)
+   }
+ }
+ if(!area.children.length)el(area,'p','','No matching playlists')
+}
+$('ipManage').onclick=async()=>{
+ $('ipFind').value='';ipMenu();$('ipSettings').showModal()
+ if(padUsing)padMark($('ipDone'))
+ try{
+   const response=await window.fetch('https://api.github.com/repos/iptv-org/iptv/git/trees/master?recursive=1',{credentials:'omit'})
+   if(!response.ok)return
+   const data=await response.json()
+   const found=data.tree.filter(x=>x.type==='blob'&&x.path.startsWith('streams/')).map(x=>x.path.slice(8)).filter(ipFile)
+   if(found.length&&!data.truncated){
+     const changed=found.join()!==ipFiles.join()
+     ipFiles=found
+     if(changed&&$('ipSettings').open&&!padUsing&&!$('ipList').scrollTop)ipMenu()
+   }
+ }catch{} // Bundled catalog remains available offline.
+}
+$('ipDone').onclick=()=>$('ipSettings').close()
+$('ipSettings').onclose=()=>{if(padUsing)padMark($('ipManage'))}
+$('ipFind').oninput=ipMenu
+$('ipRefresh').onclick=()=>refreshIPTV(true)
+function parseIPTV(text,file){
+ const rows=[]
+ if(typeof text!=='string'||text.length>5000000||!text.trimStart().startsWith('#EXTM3U'))return rows
+ let info=''
+ for(const raw of text.split(/\r?\n/)){
+   const url=raw.trim()
+   if(url.startsWith('#EXTINF:')){info=url;continue}
+   if(!info||!url||url.startsWith('#'))continue
+   const line=info;info=''
+   if(!/^https:\/\/[a-z\d.-]+(?::\d+)?\/[^\s#]*\.m3u8(?:\?[^\s#]*)?$/i.test(url)||url.length>4096)continue
+   const name=line.slice(line.indexOf(',')+1).replace(/\s*\(\d+p\)/i,'').trim().slice(0,180)
+   if(!name||!line.includes(','))continue
+   const tvg=line.match(/\btvg-id="([^"]+)"/i)?.[1]||''
+   const id='iptv:'+(tvg||url.split('?')[0])
+   rows.push({id,tvg,name,file,iptv:true,videos:[],schedule:[],stream:{id,name,iptv:true,url,live:true,start:null,end:Infinity}})
+ }
+ return rows
+}
+function applyIPTV(){
+ const current=channels[index],focus=channels[padRow]?.id
+ const old=new Map(ipRows.map(c=>[c.id,c.schedule])),seen=new Map()
+ ipRows=[]
+ for(const f of ipSelected)for(const c of ipLists.get(f)||[]){
+   if(seen.has(c.id)){
+     const urls=seen.get(c.id).stream.urls
+     if(!urls.includes(c.stream.url))urls.push(c.stream.url)
+     continue
+   }
+   const row={...c,stream:{...c.stream,urls:[c.stream.url]},number:4000+ipRows.length,schedule:old.get(c.id)||[]}
+   seen.set(c.id,row);ipRows.push(row)
+ }
+ channels=combineGuide(channels)
+ if(focus){padRow=channels.findIndex(c=>c.id===focus);if(padRow<0)padRow=null}
+ if(current?.iptv){
+   index=channels.findIndex(c=>c.id===current.id)
+   if(index<0){
+     closeMusic()
+     if(document.body.classList.contains('wide'))setCinema(false)
+     chooseAfter(Math.max(0,channels.findIndex(c=>c.id===lastChannel)))
+   }else{shown=channels[index].stream;details();guide()}
+ }else guide()
+ if($('hiddenCount').parentElement?.open)hiddenList()
+}
+async function refreshIPTV(force){
+ const revision=++ipRevision
+ ipRequest?.abort()
+ for(const f of ipLists.keys())if(!ipSelected.includes(f))ipLists.delete(f)
+ if(!force||!ipSelected.length)applyIPTV()
+ if(!ipSelected.length){ipStatus();return}
+ const request=ipRequest=new AbortController()
+ const todo=ipSelected.filter(f=>force||!ipLists.has(f))
+ let errors=0
+ ipStatus('Updating playlists…')
+ async function worker(){
+   while(todo.length&&!request.signal.aborted){
+     const file=todo.shift()
+     try{
+       const r=await window.fetch(ipSource+file,{cache:'no-cache',credentials:'omit',signal:request.signal,referrerPolicy:'no-referrer'})
+       if(!r.ok)throw Error()
+       const rows=parseIPTV(await r.text(),file)
+       if(revision!==ipRevision)return
+       if(!rows.length)throw Error()
+       ipLists.set(file,rows)
+     }catch{errors++}
+   }
+ }
+ const timeout=setTimeout(()=>request.abort(),45000)
+ await Promise.all(Array.from({length:4},worker))
+ clearTimeout(timeout)
+ if(revision!==ipRevision)return
+ errors+=todo.length
+ applyIPTV()
+ const ids=ipRows.map(c=>c.tvg).filter(Boolean)
+ const warning=errors?'  ·  '+errors+' playlists unavailable or without HTTPS HLS':''
+ if(ids.length){
+   ipStatus('Updating programme listings…')
+   try{
+     const data=await window.webkit.messageHandlers.iptv.postMessage(ids)
+     if(revision!==ipRevision)return
+     for(const c of ipRows)c.schedule=data[c.tvg]||[]
+     if(channels[index]?.iptv)details()
+     guide()
+   }catch{if(revision!==ipRevision)return;ipStatus('Guide unavailable · Will retry automatically'+warning);return}
+ }
+ ipStatus();$('ipStatus').textContent+=warning
+}
+setInterval(()=>{if(ipSelected.length)refreshIPTV(true)},3600000)
+function ipDetails(c,t){
+ const current=c.schedule.find(([s,e])=>s<=t&&t<e)
+ const next=c.schedule.find(([s])=>s>t)
+ $('source').hidden=true;$('mode').className='tag streaming';$('mode').textContent='IPTV-ORG'
+ $('meter').hidden=true;$('restart').disabled=true
+ $('title').textContent=current?.[2]||c.name
+ $('by').textContent=c.name+'  ·  Channel '+c.number
+ $('span').textContent=current?fmt(current[0])+' – '+fmt(current[1]):'Live  ·  Schedule unavailable'
+ $('next').textContent=next?'Next  ·  '+fmt(next[0])+'  '+next[2]:''
+ $('live').textContent=active?'●　Go live':'▶　Watch live'
+}
+function ipTrack(tr,c,i,t){
+ const limit=base+3600
+ let cursor=base
+ function add(start,end,name,scheduled){
+   const left=Math.max(cursor,start),right=Math.min(limit,end)
+   if(right<=left)return
+   const now=left<=t&&t<right
+   if(now)redrawAt=Math.min(redrawAt,right)
+   const b=el(tr,'button','slot '+(now?(index===i?'chosen':'current'):''))
+   b.style.left=(left-base)/36+'%';b.style.width='calc('+((right-left)/36)+'% - 4px)'
+   b.program={start:left,end:right,name}
+   b.title=scheduled?fmt(start)+' – '+fmt(end)+' · '+name:name
+   el(b,'small','',scheduled?fmt(start):'IPTV-ORG');el(b,'span','clip',name)
+   b.onclick=()=>selectChannel(i)
+   cursor=right
+ }
+ for(const [start,end,title] of c.schedule){
+   if(start>=limit)break
+   if(start>cursor)add(cursor,start,'Schedule unavailable',false)
+   add(start,end,title,true)
+ }
+ if(cursor<limit)add(cursor,limit,'Schedule unavailable',false)
+ el(tr,'i','needle')
+}
+
 const musicDirectory='https://raw.githubusercontent.com/iptv-org/iptv/refs/heads/master/streams/ca_stingray.m3u'
 let musicRows=[],musicPlayer=null,musicEnabled=true,musicRequest=null
 function showMusicSetting(){
@@ -556,11 +754,13 @@ function showMusicSetting(){
  $('musicState').textContent=musicEnabled?'On':'Off'
 }
 $('musicToggle').onclick=()=>{
- const leaving=channels[index]?.music
+ const tuned=channels[index]
+ const leaving=tuned?.music
  musicEnabled=!musicEnabled
  showMusicSetting();preferences()
  if(!musicEnabled)musicRequest?.abort()
  channels=combineGuide(channels)
+ if(tuned?.iptv)index=channels.indexOf(tuned)
  if(leaving){
  category=allCategory;offset=0;padRow=null;padTime=null
  const previous=channels.findIndex(c=>c.id===lastChannel&&available(c))
@@ -605,12 +805,13 @@ function applyMusicDirectory(text){
    padRow=channels.findIndex(c=>c.id===focus)
    if(padRow<0)padRow=null
  }
+ if(current?.iptv)index=channels.indexOf(current)
  if(current?.music){
    index=channels.findIndex(c=>c.id===current.id)
    if(index<0){
      closeMusic()
      if(document.body.classList.contains('wide'))setCinema(false)
-     chooseAfter(channels.length-musicRows.length)
+     chooseAfter(channels.findIndex(c=>c.music))
      $('notice').textContent=current.name+' was removed from the Stingray lineup.'
      return
    }
@@ -649,7 +850,7 @@ function musicFailure(video){
 }
 function musicPoster(){
  const screen=$('screen');screen.replaceChildren()
- el(screen,'div','musicPoster','♫')
+ el(screen,'div','musicPoster',shown?.iptv?'▣':'♫')
  el(screen,'button','','▶ Play station').onclick=()=>selectChannel(index)
 }
 function playMusic(){
@@ -659,13 +860,21 @@ function playMusic(){
  video.playsInline=true;video.controls=false;video.disablePictureInPicture=true
  $('cc').disabled=true
  const status=msg=>{if(video===musicPlayer)$('notice').textContent=msg}
- status('Connecting to Stingray…')
+ status(shown.iptv?'Connecting to IPTV-ORG…':'Connecting to Stingray…')
  video.onwaiting=()=>status('Buffering…')
  video.onplaying=()=>{if(video===musicPlayer){status('');$('playToggle').textContent='Ⅱ Pause'}}
  video.onpause=()=>{if(video===musicPlayer)$('playToggle').textContent='▶ Play'}
- video.onerror=video.onended=()=>musicFailure(video)
- video.src=shown.url
- video.play().catch(()=>musicFailure(video))
+ const sources=shown.iptv?shown.urls:[shown.url]
+ function attempt(i){
+   if(video!==musicPlayer)return
+   if(i>=sources.length){musicFailure(video);return}
+   let failed=false
+   const retry=()=>{if(!failed){failed=true;attempt(i+1)}}
+   video.onerror=video.onended=retry
+   video.src=sources[i]
+   video.play().catch(retry)
+ }
+ attempt(0)
 }
 
 let twitchEnabled=true,twitchRows=[],twReconnect=false,twConnected=false,twBusy=false,twTimer=null,twDelay=5,twPlaying=false
@@ -920,7 +1129,7 @@ async function checkLive(){
 }
 function liveLabel(){
  const button=$('liveScan')
- const total=channels.filter(c=>c.stream&&!c.music&&visible(c)).length
+ const total=channels.filter(c=>c.stream&&!c.music&&!c.iptv&&visible(c)).length
  button.disabled=scanning||checking
  button.textContent=scanning?'Checking '+(progress||'live…'):checking?'Checking live…':limitedSearch&&!liveFailure?(total?'● '+total+' live':'Check live'):liveFailure?(total?total+' saved · Retry live':'Retry live'):total?'● '+total+' live':liveChecked?'0 live · Recheck':'Check live'
  button.title=liveFailure?liveFailure+' · Click to retry':(!signed&&(!twConnected||!twitchEnabled)?'Sign in to check your subscriptions':('Refresh live channels 05–99'+(liveChecked?' · Last checked '+fmt(liveChecked):'')))
@@ -950,7 +1159,7 @@ function assignLive(entries,previous){
  }
  return chosen.sort((a,b)=>a.number-b.number)
 }
-function liveRowCount(){return channels.reduce((n,c)=>n+(c.stream&&!c.music?1:0),0)}
+function liveRowCount(){return channels.reduce((n,c)=>n+(c.stream&&!c.music&&!c.iptv?1:0),0)}
 function channelNumber(c,i,count=liveRowCount()){
  if(c===laterChannel)return '01'
  if(c===xboxChannel)return '02'
@@ -963,8 +1172,8 @@ function combineGuide(list){
  const regular=list.filter(c=>!c.stream&&c!==laterChannel&&c!==xboxChannel&&!isMix(c))
  if(!pinLater)return regular
  const youtube=regular.some(c=>samples.includes(c))?[]:broadcasts
- const rows=twitchRows.length?assignLive([...youtube,...twitchRows],channels.filter(c=>c.stream&&!c.music)):youtube
- return [laterChannel,xboxChannel,newChannel,newsChannel,...rows,...regular,...(musicEnabled?musicRows:[])]
+ const rows=twitchRows.length?assignLive([...youtube,...twitchRows],channels.filter(c=>c.stream&&!c.music&&!c.iptv)):youtube
+ return [laterChannel,xboxChannel,newChannel,newsChannel,...rows,...regular,...(musicEnabled?musicRows:[]),...ipRows]
 }
 function updateLive(entries){
  const current=channels[index],focus=channels[padRow]?.id
@@ -1156,7 +1365,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,musicEnabled,twitchEnabled}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,musicEnabled,twitchEnabled,ipSelected}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 function numberBlocked(){
@@ -1164,7 +1373,7 @@ function numberBlocked(){
   !!document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')
 }
 function tuneNumber(digits){
- if(tvOpen||xboxOpen||submitting||numberBlocked()||!/^\d{1,4}$/.test(digits))return ''
+ if(tvOpen||xboxOpen||submitting||numberBlocked()||!/^\d{1,5}$/.test(digits))return ''
  const count=liveRowCount()
  const i=channels.findIndex((c,n)=>Number(channelNumber(c,n,count))===Number(digits))
  const c=channels[i]
@@ -1335,17 +1544,17 @@ async function recoverMissing(api,list){
 }
 
 function visible(c){return !hiddenIds.has(ownerId(c))}
-function available(c){return visible(c)&&(c.music||c.videos.length>0)}
+function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
- $('unsubscribe').hidden=!!c?.music||!!c?.twitch
- $('unsubscribe').disabled=!!c?.music||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
+ $('unsubscribe').hidden=!!c?.music||!!c?.iptv||!!c?.twitch
+ $('unsubscribe').disabled=!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
  $('unsubscribe').title=signed?'Remove subscription on YouTube':'Sign in to manage subscriptions'
  $('hide').disabled=!c||c===laterChannel||isMix(c)
  $('hiddenTotal').textContent=String(hiddenRows().length)
 }
 function hiddenRows(){
- return [...channels.filter(c=>(c.music||!c.stream)&&!visible(c)),...[...hiddenIds].filter(id=>id.startsWith('twitch:')).map(id=>({id,name:'Twitch · '+id.slice(7)}))]
+ return [...channels.filter(c=>(c.music||c.iptv||!c.stream)&&!visible(c)),...[...hiddenIds].filter(id=>id.startsWith('twitch:')).map(id=>({id,name:'Twitch · '+id.slice(7)}))]
 }
 function hiddenList(){
  let box=$('hiddenList');box.replaceChildren()
@@ -1469,15 +1678,15 @@ function padAction(k){
  if(tvOpen||xboxOpen)return
  padUsing=true
  if(submitting)return
- const modal=$('twSettings').open?$('twSettings'):$('laterBox').open?$('laterBox'):$('settings'),wide=document.body.classList.contains('wide')
+ const modal=$('ipSettings').open?$('ipSettings'):$('twSettings').open?$('twSettings'):$('laterBox').open?$('laterBox'):$('settings'),wide=document.body.classList.contains('wide')
  const step=['up','left','pageUp'].includes(k)?-1:1
  if(modal.open){
  if(modal===$('laterBox')&&importingLater)return
- if((modal===$('twSettings')||modal===$('laterBox'))&&(k==='back'||k==='account')){modal.close();return}
+ if((modal===$('ipSettings')||modal===$('twSettings')||modal===$('laterBox'))&&(k==='back'||k==='account')){modal.close();return}
  if(k==='back'||k==='account'){modal.close();padMark($('accountButton'));return}
  const items=Array.from(modal.querySelectorAll('button,summary,input,a,textarea')).filter(x=>!x.disabled&&x.getClientRects().length)
  let pos=items.indexOf(padFocus)
- if(k==='select'&&pos>=0){padFocus.focus();padFocus.click();if(!modal.open&&!$('laterBox').open)padHome();return}
+ if(k==='select'&&pos>=0){padFocus.focus();padFocus.click();if(!modal.open&&!$('laterBox').open&&!$('settings').open)padHome();return}
  if(['up','down','left','right','pageUp','pageDown','select'].includes(k))padMark(items[pos<0?0:(pos+step+items.length)%items.length])
  return
  }
@@ -1552,7 +1761,7 @@ if(document.addEventListener){
 
 const allCategory='All Channels'
 let category=allCategory
-const categoryOrder=[allCategory,liveCategory,'Twitch','News','Sports','Gaming','Technology','Entertainment','Music','Film & TV','Education','How-to & Style','Travel','Autos','Pets & Animals','People & Blogs','Other']
+const categoryOrder=[allCategory,liveCategory,'Twitch','IPTV-ORG','News','Sports','Gaming','Technology','Entertainment','Music','Film & TV','Education','How-to & Style','Travel','Autos','Pets & Animals','People & Blogs','Other']
 const videoGenres={1:'Film & TV',2:'Autos',10:'Music',15:'Pets & Animals',17:'Sports',19:'Travel',20:'Gaming',22:'People & Blogs',23:'Entertainment',24:'Entertainment',25:'News',26:'How-to & Style',27:'Education',28:'Technology',29:'Other',30:'Film & TV',43:'Film & TV'}
 const genreHints=[
  ['Sports',/\b(sports?|sportsnet|espn|highlights? of the game|nhl|nba|mlb|nfl|mls|fifa|soccer|football|baseball|golf|hockey|basketball|ufc|wrestling|formula 1|premier league|canucks|tsn)\b/i],
@@ -1590,13 +1799,14 @@ function categoryCounts(){
  if(c===newsChannel&&available(c))counts.set('News',(counts.get('News')||0)+1)
  if(c===laterChannel||isMix(c))continue
  if(c===xboxChannel){counts.set('Gaming',(counts.get('Gaming')||0)+1);continue}
+ if(c.iptv){counts.set('IPTV-ORG',(counts.get('IPTV-ORG')||0)+1);continue}
  if(c.music){counts.set('Music',(counts.get('Music')||0)+1);continue}
  if(c.stream){if(c.twitch)counts.set('Twitch',(counts.get('Twitch')||0)+1);counts.set(liveCategory,(counts.get(liveCategory)||0)+1);continue}
  for(const g of genres(c))counts.set(g,(counts.get(g)||0)+1)
  }
  return counts
 }
-function inCategory(c){if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV-ORG');if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
 function listed(c){if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
@@ -1790,6 +2000,7 @@ function guide(){
  link.title=b.title;link.onclick=open
  return
  }
+ if(c.iptv){ipTrack(tr,c,i,t);return}
  if(c.stream){
  if(c.twitch)row.classList.add('twitchRow')
  b.className+=' liveStation'
@@ -1835,6 +2046,7 @@ function details(){
   $('screen').parentElement?.style.setProperty('--art',art?'url("https://i.ytimg.com/vi/'+art+'/hqdefault.jpg")':'none')
  }
  let c=channels[index]
+ if(c.iptv){ipDetails(c,sec());return}
  if(c.music){
  $('source').hidden=true;$('mode').className='tag';$('mode').textContent='♫  LIVE MUSIC'
  $('meter').hidden=true;$('restart').disabled=true
@@ -1893,7 +2105,7 @@ function preview(){
  armed=null;generation++;active=ready=replay=false;$('playToggle').textContent='▶ Play'
  player?.destroy?.();player=null
  shown=at(channels[index],sec());details()
- if(shown.music){musicPoster();return}
+ if(shown.music||shown.iptv){musicPoster();return}
  let screen=$('screen');screen.replaceChildren()
  let img=el(screen,'img','');img.id='poster';img.onerror=()=>img.remove();img.src=shown.twitch?'https://static-cdn.jtvnw.net/previews-ttv/live_user_'+shown.twitch+'-640x360.jpg':'https://i.ytimg.com/vi/'+shown.id+'/hqdefault.jpg'
  let b=el(screen,'button','');b.id='cover';el(b,'span','','▶');b.onclick=()=>selectChannel(index)
@@ -1918,14 +2130,14 @@ function tune(i,v=null){
  if(channels[i].stream)v=null
  index=i;active=true;replay=!!v;shown=v||at(channels[i],sec());$('notice').textContent=''
  offset=0;details();updateSelection()
- if(shown.music){closePage();playMusic();return}
+ if(shown.music||shown.iptv){closePage();playMusic();return}
  if(shown.twitch){closePage();playTwitch();return}
  if(shown.page){
  openPage();return
  }
  closePage()
  if(ready){play();return}
- if(!window.YT?.Player){$('notice').textContent='Connecting to YouTube…';setTimeout(()=>{if(active&&!shown.music&&!window.YT?.Player){setCinema(false);$('notice').textContent='Could not reach YouTube. Check your connection and reopen Dial.'}},10000);return}
+ if(!window.YT?.Player){$('notice').textContent='Connecting to YouTube…';setTimeout(()=>{if(active&&!shown.music&&!shown.iptv&&!window.YT?.Player){setCinema(false);$('notice').textContent='Could not reach YouTube. Check your connection and reopen Dial.'}},10000);return}
  if(player)return
  let g=++generation
  $('screen').replaceChildren();el($('screen'),'div','').id='yt'
@@ -1964,6 +2176,14 @@ function tick(){
  redrawAt=Infinity
  for(let row of $('grid').querySelectorAll('.row')){
  let v=at(channels[row.channel],t)
+ if(channels[row.channel]?.iptv){
+ for(const slot of row.querySelectorAll('.slot')){
+ const now=slot.program.start<=t&&t<slot.program.end
+ slot.classList.toggle('current',now&&row.channel!==index);slot.classList.toggle('chosen',now&&row.channel===index)
+ if(now)redrawAt=Math.min(redrawAt,slot.program.end)
+ }
+ continue
+ }
  if(!v||v.live||t<base||t>=base+3600)continue
  redrawAt=Math.min(redrawAt,v.end)
  for(let x of row.querySelectorAll('.slot')){
@@ -1973,6 +2193,7 @@ function tick(){
  }
  }
  needle()
+ if(shown.iptv){if(t%30===0||channels[index].schedule.some(([s,e])=>s===t||e===t))ipDetails(channels[index],t);return}
  if(shown.music)return
  if(shown.live){$('span').textContent=shown.start==null?(shown.twitch?'Live on Twitch':'Live on YouTube'):'Started '+fmt(shown.start)+'   ·   '+Math.max(0,Math.floor((t-shown.start)/60))+' min on air';return}
  if(pageOpen&&replay){$('meter').hidden=true;$('span').textContent='On demand · YouTube';return}
@@ -1986,6 +2207,7 @@ function watch(i,v=null){
 }
 function setCinema(enabled){
  if(enabled){
+  if($('ipSettings').open)$('ipSettings').close()
   if($('twSettings').open)$('twSettings').close()
   if($('settings').open)$('settings').close()
   document.activeElement?.blur()
@@ -2195,6 +2417,8 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
 function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations=''){
  twitchEnabled=prefs.twitchEnabled!==false;twitchUI()
  musicEnabled=prefs.musicEnabled!==false;showMusicSetting()
+ ipSelected=Array.isArray(prefs.ipSelected)?[...new Set(prefs.ipSelected.filter(ipFile))]:[]
+ ipStatus()
  musicRows=parseMusic(stations)
  showSize(size)
  lastChannel=resumeID
@@ -2205,6 +2429,7 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
  category=allCategory
  hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID);connect("startup")
  if(musicEnabled&&window.fetch)refreshMusic()
+ if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")
 }
 restore([]);window.webkit.messageHandlers.lineup.postMessage('read')

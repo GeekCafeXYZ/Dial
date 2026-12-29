@@ -772,3 +772,32 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS disabled directory, cached lineup, active station reorder, invalid feed and station removal")
+js.evaluateScript(#"""
+{
+ $('settings').open=false
+ boot([{id:'UC'+'n'.repeat(22),name:'Normal',videos:[['sampleVideo','News',600]]}],{musicEnabled:false},[],null,'','auto',stationList)
+ assert(ipSelected.length===0&&!channels.some(c=>c.iptv)&&ipFiles.includes('ca.m3u')&&!ipFiles.includes('ca_stingray.m3u'))
+ assert(!ipFile('../ca.m3u'))
+ const raw='#EXTM3U\n#EXTINF:-1 tvg-id="Example.ca@SD",Example (720p)\nhttps://cdn.example.com/live.m3u8\n#EXTINF:-1,Unsafe\nfile:///bad.m3u8'
+ const stations=parseIPTV(raw,'ca.m3u')
+ assert(stations.length===1&&stations[0].tvg==='Example.ca@SD')
+ ipSelected=['ca.m3u'];ipLists.set('ca.m3u',stations.concat(parseIPTV(raw.replace('live.m3u8','backup.m3u8'),'ca.m3u')));applyIPTV()
+ const c=ipRows[0]
+ assert(categoryCounts().get('IPTV-ORG')===1&&c.number===4000&&liveRowCount()===0)
+ switchCategory('IPTV-ORG');assert(listed(c))
+ c.schedule=[[sec()-60,sec()+300,'Current show'],[sec()+300,sec()+900,'Following show']]
+ const old=document.createElement
+ document.createElement=tag=>tag!=='video'?node():Object.assign(node(),{
+ play(){return Promise.resolve()},pause(){},load(){},remove(){},removeAttribute(){}})
+ assert(tuneNumber('4000').includes('Example')&&musicPlayer.src===c.stream.url&&shown.iptv)
+ musicPlayer.onerror();assert(musicPlayer.src.endsWith('backup.m3u8'))
+ assert($('title').textContent==='Current show'&&$('next').textContent.includes('Following show'))
+ assert($('unsubscribe').hidden&&$('restart').disabled)
+ $('musicToggle').onclick();assert(channels[index]===c)
+ selectChannel(index);assert(cinema)
+ ipSelected=[];applyIPTV()
+ assert(!cinema&&!musicPlayer&&!channels.some(c=>c.iptv))
+ document.createElement=old
+}
+"""#)
+print("PASS IPTV defaults, playlist selection, filtering, time slots, tuning, fullscreen and removal")

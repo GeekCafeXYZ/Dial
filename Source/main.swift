@@ -153,7 +153,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         var next=digits
         if event.keyCode==51 && !next.isEmpty {next.removeLast()}
         else if let key=event.characters,key.utf8.count==1,let byte=key.utf8.first,(48...57).contains(byte){
-            if event.isARepeat || next.count>=4 {return true}
+            if event.isARepeat || next.count>=5 {return true}
             next+=key
         } else {
             if !digits.isEmpty && event.keyCode != 53 {clearNumber()}
@@ -313,6 +313,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             return await self.confirmRemoval(title)
         }
         c.userContentController.addScriptMessageHandler(Twitch(),contentWorld:.page,name:"twitch")
+        c.userContentController.addScriptMessageHandler(IPTVHandler(),contentWorld:.page,name:"iptv")
         c.userContentController.addScriptMessageHandler(account,contentWorld:.page,name:"account")
         c.mediaTypesRequiringUserActionForPlayback = []
         c.userContentController.add(self,name:"lineup")
