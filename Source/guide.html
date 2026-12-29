@@ -328,7 +328,7 @@ main{margin-bottom:15px}
 <button class=green id=laterImport>Import to channel 01</button>
 </dialog>
 <dialog id=settings aria-labelledby=settingsTitle>
-<div class=settingsHead><h2 id=settingsTitle>Settings</h2><button onclick="$('settings').close()">Done</button></div>
+<div class=settingsHead><h2 id=settingsTitle>Settings</h2><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
 <div class=settingsBody>
 <section class=settingCard aria-label="Guide preferences">
 <div class=settingRow><strong>Guide size</strong>

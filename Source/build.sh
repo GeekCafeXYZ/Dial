@@ -1,21 +1,35 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
+bash ../scripts/sparkle.sh
 d=../Dial.app/Contents
+mkdir -p "$d/Frameworks"
 mkdir -p "$d/MacOS" "$d/Resources"
-swiftc -module-cache-path /tmp/dial-swift-cache -O main.swift GuideScale.swift Twitch.swift Account.swift Gamepad.swift Xbox.swift YouTubeTV.swift -o "$d/MacOS/Dial"
+swiftc -target arm64-apple-macosx14.0 -module-cache-path /tmp/dial-swift-cache -O -F ../.build/Sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks main.swift GuideScale.swift Twitch.swift Account.swift Gamepad.swift Xbox.swift YouTubeTV.swift -o "$d/MacOS/Dial"
 cp guide.html ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
+rm -rf "$d/Frameworks/Sparkle.framework"
+ditto ../.build/Sparkle/Sparkle.framework "$d/Frameworks/Sparkle.framework"
+cp ../.build/Sparkle/LICENSE "$d/Resources/Sparkle-LICENSE.txt"
+rm -f "$d/Resources/DesktopClient.json"
 if test -f DesktopClient.json; then cp DesktopClient.json "$d/Resources/"; fi
 cat > "$d/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>GCSupportsControllerUserInteraction</key><true/>
 <key>GCSupportedGameControllers</key><array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict><dict><key>ProfileName</key><string>MicroGamepad</string></dict></array>
 <key>CFBundleIconFile</key><string>Dial.icns</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>0.9.39</string>
-<key>CFBundleVersion</key><string>50</string>
+<key>CFBundleShortVersionString</key><string>0.9.40</string>
+<key>CFBundleVersion</key><string>51</string>
+<key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST

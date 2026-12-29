@@ -1,3 +1,4 @@
+import Sparkle
 import UniformTypeIdentifiers
 import Cocoa
 import WebKit
@@ -46,7 +47,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             self.gamepad.tvInput=nil
             self.gamepad.active=false
             self.tv=nil
-            self.window.title="Dial 0.9.39"
+            self.window.title="Dial \(dialVersion)"
             self.applyGuideSize()
             self.window.makeFirstResponder(host)
             host.callAsyncJavaScript("tvReturned(message)",arguments:["message":message],in:nil,in:.page,completionHandler:nil)
@@ -319,7 +320,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         guideView=view
         view.navigationDelegate = self
         view.uiDelegate = self
-        window.title="Dial 0.9.39"
+        window.title="Dial \(dialVersion)"
         window.contentView = view
         window.delegate=self
         window.backgroundColor = .black
@@ -355,6 +356,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         guard m.frameInfo.isMainFrame,let host=m.webView,host===window.contentView else{return}
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
+        if s=="updates",host===guideView {updaterController.checkForUpdates(nil);return}
         if s=="typing" || s=="tuning" {
             typing=s=="typing"
             if typing {clearNumber()}
@@ -429,6 +431,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         decisionHandler(.cancel)
     }
 }
+let dialVersion = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
 let app = NSApplication.shared
 if let url=Bundle.main.url(forResource:"Dial",withExtension:"icns"),let icon=NSImage(contentsOf:url){app.applicationIconImage=icon}
 app.setActivationPolicy(.regular)
@@ -450,6 +453,10 @@ xboxMenu.addItem(withTitle:"Retry Remote Play",action:#selector(Host.retryXbox),
 xboxMenu.addItem(withTitle:"Return to Guide",action:#selector(Host.leaveXbox),keyEquivalent:"").target=host
 xboxMenu.addItem(withTitle:"Forget Preferred Console",action:#selector(Host.forgetConsole),keyEquivalent:"").target=host
 app.mainMenu = menu
+let updaterController = SPUStandardUpdaterController(startingUpdater:true,updaterDelegate:nil,userDriverDelegate:nil)
+let updateItem = NSMenuItem(title:"Check for Updates…",action:#selector(SPUStandardUpdaterController.checkForUpdates(_:)),keyEquivalent:"")
+updateItem.target = updaterController
+menu.item(at:0)?.submenu?.insertItem(updateItem,at:0)
 host.start()
 let observer = NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:host.window,queue:.main){_ in NSApp.terminate(nil)}
 app.activate(ignoringOtherApps:true)
