@@ -1,0 +1,112 @@
+const {EPGGrabber,Channel}=require('epg-grabber')
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib')
+const dayjs=require('dayjs')
+dayjs.extend(require('dayjs/plugin/utc'))
+const mapped=new Map(JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'channels.gz')))))
+// The provider registry and XML channel index are compiled by scripts/epg/bundle.cjs.
+// Never load scripts or provider URLs supplied by a playlist.
+const grabber=new EPGGrabber({request:{timeout:12000},delay:350})
+const emit=data=>process.stdout.write('DIAL '+JSON.stringify(data)+'\n')
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const byBase=new Map()
+for(const id of mapped.keys()){
+ const key=id.split('@')[0]
+ byBase.set(key,byBase.has(key)?null:id)
+}
+function sources(id){
+ const key=mapped.has(id)?id:!id.includes('@')?byBase.get(id):null
+ const country=(id.split('@')[0].split('.').pop()||'').toLowerCase()
+ function rank([site,site_id,lang,,file]){
+   return (file.includes('_'+country+'.')||site_id.includes('/'+country+'#')?10:0)+
+          (lang==='en'?5:0)+(site==='tvtv.us'?8:site==='plex.tv'?4:site==='i.mjh.nz'?-5:0)
+ }
+ const seen=new Set()
+ return (mapped.get(key)||[]).slice().sort((a,b)=>rank(b)-rank(a)).filter(([site])=>{
+   if(seen.has(site))return false
+   seen.add(site);return true
+ }).slice(0,3)
+}
+const unavailable=new Map()
+async function fetchDay(id,source,date){
+ const [site,site_id,lang,name]=source
+ if((unavailable.get(site)||0)>=4)return []
+ let timer
+ try {
+   const channel=new Channel({xmltv_id:id,site,site_id,lang,name})
+   const config=providers[site]()
+   const rows=await Promise.race([
+     grabber.grab(channel,date,config,(_,err)=>{
+       if(err)unavailable.set(site,(unavailable.get(site)||0)+1)
+       else unavailable.delete(site)
+     }),
+     new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),22000)})
+   ])
+   return rows.map(p=>[Math.floor(p.start/1000),Math.floor(p.stop/1000),String(p.titles?.[0]?.value||'').slice(0,300)])
+    .filter(([start,end,title])=>start>0&&end>start&&title)
+ } catch {unavailable.set(site,(unavailable.get(site)||0)+1);return []}
+ finally{clearTimeout(timer)}
+}
+async function run({ids,force}){
+ const now=Math.floor(Date.now()/1000),today=dayjs.utc().startOf('day')
+ const jobs=[],cache=new Map()
+ try{
+   for(const [id,entry] of JSON.parse(zlib.gunzipSync(fs.readFileSync('direct.gz')))){
+     if(entry.time>now-7*86400)cache.set(id,entry)
+   }
+ }catch{}
+ function save(){
+   const file='direct-'+process.pid+'.tmp'
+   fs.writeFileSync(file,zlib.gzipSync(JSON.stringify([...cache])),{mode:0o600})
+   fs.renameSync(file,'direct.gz')
+ }
+ let done=0,lastSave=Date.now()
+ const unique=[...new Set(ids)]
+ for(const id of unique){
+   const list=sources(id)
+   if(!list.length)continue
+   const old=cache.get(id)
+   if(old?.rows.length)emit({id,rows:old.rows})
+   if(!force&&old&&now-old.time<(old.rows.some(r=>r[1]>now)?14400:1200))continue
+   jobs.push({id,list})
+ }
+ const total=jobs.length
+ emit({done,total})
+ // Check today's listings first. Limit requests to three providers at once.
+ const busy=new Set()
+ async function work(){
+   while(jobs.length){
+     const i=jobs.findIndex(j=>!busy.has(j.list[0][0]))
+     if(i<0){await sleep(250);continue}
+     const {id,list}=jobs.splice(i,1)[0]
+     busy.add(list[0][0])
+     const old=cache.get(id)?.rows||[]
+     let rows=[]
+     for(const source of list){
+       rows=await fetchDay(id,source,today)
+       if(!rows.length)continue
+       emit({id,rows})
+       for(let day=1;day<7;day++){
+         const extra=await fetchDay(id,source,today.add(day,'day'))
+         if(!extra.length)break
+         rows.push(...extra)
+       }
+       break
+     }
+     const merged=new Map()
+     for(const r of [...old,...rows])if(r[1]>now-3600&&r[0]<now+7*86400)merged.set(r[0],r)
+     const sorted=[...merged.values()].sort((a,b)=>a[0]-b[0])
+     cache.set(id,{time:now,rows:sorted})
+     busy.delete(list[0][0])
+     emit({id,rows:sorted,done:++done,total})
+     if(Date.now()-lastSave>10000){save();lastSave=Date.now()}
+   }
+ }
+ await Promise.all([work(),work(),work()])
+ save()
+ emit({done,total,complete:true})
+}
+if(require.main===module){
+ const request=JSON.parse(fs.readFileSync(0,'utf8'))
+ run(request).then(()=>process.stdout.write('',()=>process.exit(0))).catch(()=>process.exit(1))
+}
+module.exports={run,sources,grabber,fetchDay}

@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 import zlib
 
-struct Airing {
+struct Airing: Codable {
     let start: Int
     let end: Int
     let title: String
@@ -36,7 +36,7 @@ final class ScheduleParser: NSObject, XMLParserDelegate {
             guard let id = a["channel"], let s = a["start"], let e = a["stop"] else { return }
             start = timestamp(s)
             end = timestamp(e)
-            if start > 0 && start < now+86400 && end > now-3600 && end > start {
+            if start > 0 && start < now+7*86400 && end > now-3600 && end > start {
                 channel = id
                 title = ""
             }
@@ -99,13 +99,34 @@ actor IPTVGuides {
         }
         return result
     }
-    func schedule(for ids:[String]) async -> [String:[[Any]]] {
+    static func cacheDirectory() throws -> URL {
+        let root = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+            .appendingPathComponent("ca.dforward.dial/EPG",isDirectory:true)
+        try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        return root
+    }
+    func schedule(for ids:[String], force:Bool) async -> [String:[[Any]]] {
+        let file = try? Self.cacheDirectory().appendingPathComponent("community.json")
+        if cached.isEmpty,let file,let data=try? Data(contentsOf:file),
+           let old=try? JSONDecoder().decode([String:[Airing]].self,from:data) {
+            cached=old
+            if ids.allSatisfy({cached[$0] != nil}),let modified=try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
+                expires=modified.addingTimeInterval(14400)
+            }
+        }
+        if force { expires = .distantPast }
         if Date() >= expires {
             let job = pending ?? Task.detached(priority:.utility) { await IPTVGuides.download() }
             pending = job
             let fresh = await job.value
             pending = nil
-            if !fresh.isEmpty { cached.merge(fresh) { _,new in new } }
+            if !fresh.isEmpty {
+                cached.merge(fresh) { _,new in new }
+                let selected = Set(ids)
+                if let file,let data=try? JSONEncoder().encode(cached.filter{selected.contains($0.key)}) {
+                    try? data.write(to:file,options:.atomic)
+                }
+            }
             expires = Date().addingTimeInterval(fresh.isEmpty ? 900 : 14400)
         }
         var output: [String:[[Any]]] = [:]
@@ -119,11 +140,92 @@ actor IPTVGuides {
     }
 }
 
+// Only the signed helper and packaged adapters run. The input contains channel IDs, never executable paths.
+@MainActor final class DirectGuide {
+    private var process: Process?
+    func stop(){
+        if let process,process.isRunning { process.terminate() }
+        process=nil
+    }
+    func run(ids:[String],force:Bool,root:URL,folder:URL,receive:@escaping ([String:Any]) -> Void) async throws -> Bool {
+        stop()
+        let task=Process(),pipe=Pipe()
+        task.executableURL=root.appendingPathComponent("Helpers/DialEPG")
+        task.arguments=["--max-old-space-size=512",root.appendingPathComponent("Resources/EPG/grab.cjs").path]
+        task.currentDirectoryURL=folder
+        task.qualityOfService = .utility
+        task.environment=["HOME":folder.path,"PATH":"/usr/bin:/bin","NODE_NO_WARNINGS":"1"]
+        for key in ["HTTP_PROXY","HTTPS_PROXY","NO_PROXY","NODE_USE_ENV_PROXY"] {
+            task.environment?[key]=ProcessInfo.processInfo.environment[key]
+        }
+        let input=folder.appendingPathComponent(UUID().uuidString+".json")
+        try JSONSerialization.data(withJSONObject:["ids":ids,"force":force]).write(to:input,options:.atomic)
+        defer { try? FileManager.default.removeItem(at:input) }
+        let handle=try FileHandle(forReadingFrom:input)
+        defer { try? handle.close() }
+        task.standardInput=handle
+        task.standardOutput=pipe
+        task.standardError=FileHandle.nullDevice
+        try task.run()
+        process=task
+        defer { if process===task { stop() } }
+        var completed=false
+        for try await line in pipe.fileHandleForReading.bytes.lines {
+            guard process===task else { return false }
+            guard line.hasPrefix("DIAL "),let event=try? JSONSerialization.jsonObject(with:Data(line.dropFirst(5).utf8)) as? [String:Any] else { continue }
+            receive(event)
+            if event["complete"] as? Bool == true { completed=true }
+        }
+        return completed
+    }
+}
+
 @MainActor final class IPTVHandler:NSObject,WKScriptMessageHandlerWithReply {
     private let guides = IPTVGuides()
+    private let direct = DirectGuide()
+    override init(){
+        super.init()
+        NotificationCenter.default.addObserver(self,selector:#selector(stop),name:NSApplication.willTerminateNotification,object:nil)
+    }
+    @objc private func stop(){direct.stop()}
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
         guard message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host=="ca.dforward.dial",
-              let ids=message.body as? [String],!ids.isEmpty,ids.count<=50000 else {replyHandler(nil,"Invalid guide request");return}
-        Task { replyHandler(await guides.schedule(for:ids),nil) }
+              let request=message.body as? [String:Any],let action=request["action"] as? String else {replyHandler(nil,"Invalid guide request");return}
+        if action=="cancel" { stop();replyHandler(true,nil);return }
+        if action=="playlist",let name=request["file"] as? String,
+           name.range(of:"^[a-z]{2}(_[a-z0-9_]+)?[.]m3u$",options:.regularExpression) != nil,
+           name.utf8.count<100 {
+            let text=request["text"] as? String
+            let remove=request["remove"] as? Bool == true
+            Task {
+                let value=await Task.detached(priority:.utility){ () -> String in
+                    guard let file=try? IPTVGuides.cacheDirectory().appendingPathComponent(name) else {return ""}
+                    if remove {try? FileManager.default.removeItem(at:file);return ""}
+                    if let text {
+                        if text.utf8.count<=5000000 {try? Data(text.utf8).write(to:file,options:.atomic)}
+                        return ""
+                    }
+                    return (try? String(contentsOf:file,encoding:.utf8)) ?? ""
+                }.value
+                replyHandler(value,nil)
+            }
+            return
+        }
+        guard let ids=request["ids"] as? [String],!ids.isEmpty,ids.count<=50000,
+              ids.allSatisfy({$0.utf8.count<=256}),let revision=request["revision"] as? Int else {replyHandler(nil,"Invalid channel IDs");return}
+        let force=request["force"] as? Bool == true
+        if action=="community" {
+            Task { replyHandler(await guides.schedule(for:ids,force:force),nil) }
+            return
+        }
+        guard action=="direct",let view=message.webView else {replyHandler(nil,"No guide");return}
+        Task {
+            do {
+                let complete=try await direct.run(ids:ids,force:force,root:Bundle.main.bundleURL.appendingPathComponent("Contents"),folder:IPTVGuides.cacheDirectory()){ [weak view] event in
+                    view?.callAsyncJavaScript("ipGuideEvent(revision,event)",arguments:["revision":revision,"event":event],in:nil,in:.page,completionHandler:nil)
+                }
+                replyHandler(complete,nil)
+            } catch {replyHandler(nil,"Direct programme download failed")}
+        }
     }
 }

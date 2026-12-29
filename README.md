@@ -39,3 +39,17 @@ gh release create "v$version" --target "$(git rev-parse HEAD)" --latest \
   --title "Dial $version" --generate-notes \
   ".build/release-$version/Dial-$version.zip" ".build/release-$version/appcast.xml"
 ```
+
+## IPTV programme guides
+
+Dial ships its own Apple silicon Node runtime, the epg-grabber engine and a pinned set of [IPTV-ORG provider adapters and channel mappings](https://github.com/iptv-org/epg/tree/4e38a820a2624d1f21d5ae2c04324853be5d4468). The build uses Git and npm with locked dependencies and disabled install scripts. The first build requires an internet connection. Users do not need to install Node. Only bundled code runs. Provider changes require a new build.
+
+The background helper matches enabled channel IDs, checks up to three sources per match, and requests up to seven UTC calendar days, stopping at unavailable days. Community XMLTV listings fill gaps. Settings → IPTV-ORG shows progress. Refresh bypasses the four-hour cache. Coverage and provider availability vary. Providers see the requested schedule and client IP address. Cache files are local to the current Mac user.
+
+Run these checks from the repository root after building. The integration test makes live CBC News Network guide requests and depends on provider availability.
+
+```sh
+swiftc Source/IPTV.swift Source/IPTVTests.swift -o .build/xml-test && .build/xml-test
+swiftc Source/IPTV.swift Source/EPGIntegrationTests.swift -o .build/epg-test
+.build/epg-test "$PWD/Dial.app"
+```

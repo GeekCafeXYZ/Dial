@@ -1,4 +1,4 @@
-Dial 0.9.43 • Apple silicon Mac
+Dial 0.9.44 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -143,6 +143,7 @@ For repeat local builds, provide the same valid signing identity with DIAL_SIGN_
 IPTV-ORG
 Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
 Channels start at 4000 in subscription order. The IPTV-ORG guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
-Dial refreshes enabled playlists hourly. The guide uses matching XMLTV channel IDs from the iptv-org/epg directory, with a four-hour cache for supported community guides. Coverage varies. Schedule unavailable means no matching programme was found. No channel choices are uploaded to the guide providers.
+Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Refresh requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
+Dial stores playlists and schedules locally in ~/Library/Application Support/ca.dforward.dial/EPG. Cached listings are refreshed every four hours while Dial runs. Direct requests reveal the requested channel and date and your IP address to the provider. Switching off a playlist stops new requests for channels exclusive to it.
 https://github.com/iptv-org/iptv/tree/master/streams
 https://github.com/iptv-org/epg/blob/master/GUIDES.md

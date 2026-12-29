@@ -821,3 +821,20 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS IPTV and Stingray logos, feed matching, HTTPS filtering and fallbacks")
+js.evaluateScript(#"""
+{
+ const t=sec()
+ const direct=[[t,t+600,'Provider'],[t+1200,t+1800,'Direct next']]
+ const fallback=[[t-900,t-100,'Previous'],[t,t+900,'Duplicate'],[t+600,t+1200,'Gap'],[t+7*86400,t+8*86400,'Too late']]
+ const result=combineListings(direct,fallback)
+ assert(result.map(r=>r[2]).join('|')==='Previous|Provider|Gap|Direct next')
+ const row={schedule:[]}
+ ipGuideRun={revision:ipRevision,byID:new Map([['a',row]]),timer:1}
+ ipGuideEvent(ipRevision-1,{id:'a',rows:direct})
+ assert(!row.schedule.length)
+ ipGuideEvent(ipRevision,{id:'a',rows:direct,total:3,done:2})
+ assert(row.schedule.length===2&&$('ipProgress').max===3&&$('ipProgress').value===2)
+ ipGuideRun=null
+}
+"""#)
+print("PASS guide priority, seven-day window, progress and stale download rejection")

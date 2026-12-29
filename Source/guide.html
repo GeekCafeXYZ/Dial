@@ -386,9 +386,10 @@ main{margin-bottom:15px}
 </dialog>
 <dialog id=ipSettings aria-labelledby=ipTitle>
 <div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
-<small>Channels start at 4000. Playlists refresh hourly. Programme data is cached for four hours. Only HTTPS HLS streams are supported.</small>
+<small>Channels start at 4000. Playlists refresh hourly. Up to 7 days of listings, refreshed every 4 hours. Only HTTPS HLS streams are supported.</small>
 <input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
 <small role=status id=ipStatus>All playlists are off</small>
+<progress id=ipProgress aria-label="Programme download" style="width:100%;accent-color:#83f4dc" hidden></progress>
 <div id=ipList></div></dialog>
 <dialog id=twSettings><button id=twDone style="float:right">Done</button><h2>Twitch</h2>
 <p>See live Twitch channels in All Channels and Live now. Refreshes every two minutes.</p>
@@ -627,7 +628,7 @@ $('ipManage').onclick=async()=>{
 $('ipDone').onclick=()=>$('ipSettings').close()
 $('ipSettings').onclose=()=>{if(padUsing)padMark($('ipManage'))}
 $('ipFind').oninput=ipMenu
-$('ipRefresh').onclick=()=>refreshIPTV(true)
+$('ipRefresh').onclick=()=>refreshIPTV(true,true)
 // IPTV-ORG uses channel@feed in M3U and separate channel and feed fields in logos.json.
 let stationLogos=new Map(),logoPending=false,logoRetryAt=0
 function validLogo(url){
@@ -742,10 +743,79 @@ function applyIPTV(){
  }else guide()
  if($('hiddenCount').parentElement?.open)hiddenList()
 }
-async function refreshIPTV(force){
+let ipGuideRun=null
+function combineListings(primary,fallback){
+ const after=sec()-3600,until=sec()+7*86400
+ const valid=r=>r[0]<until&&r[1]>after&&r[1]>r[0]
+ const result=primary.filter(valid).sort((a,b)=>a[0]-b[0])
+ let i=0
+ const extra=[]
+ for(const item of fallback){
+   if(!valid(item))continue
+   while(i<result.length&&result[i][1]<=item[0])i++
+   if(i===result.length||result[i][0]>=item[1])extra.push(item)
+ }
+ return result.concat(extra).sort((a,b)=>a[0]-b[0])
+}
+function ipGuidePaint(){
+ if(channels[index]?.iptv)details()
+ guide()
+}
+function ipGuideEvent(revision,event){
+ const run=ipGuideRun
+ if(!run||revision!==ipRevision||revision!==run.revision)return
+ const row=run.byID.get(event.id)
+ if(row&&event.rows?.length){
+   row.direct=combineListings(event.rows,row.direct||[])
+   row.schedule=combineListings(row.direct,row.schedule)
+   if(!run.timer)run.timer=setTimeout(()=>{
+     run.timer=null
+     if(run===ipGuideRun)ipGuidePaint()
+   },1250)
+ }
+ if(event.total>0){
+   const bar=$('ipProgress')
+   bar.max=event.total;bar.value=event.done
+   ipStatus('Programme guides  ·  '+event.done+' of '+event.total+' mapped channels checked')
+ }
+ if(event.complete)run.complete=true
+}
+async function loadIPGuides(ids,revision,force){
+ const bridge=window.webkit.messageHandlers.iptv
+ const run=ipGuideRun={revision,byID:new Map(ipRows.map(c=>[c.tvg,c])),previous:new Map(ipRows.map(c=>[c.tvg,c.schedule]))}
+ const bar=$('ipProgress')
+ bar.hidden=false;bar.removeAttribute('value')
+ ipStatus('Matching channels to programme providers…')
+ const request=action=>bridge.postMessage({action,ids,revision,force})
+ const fallback=request('community').then(data=>{
+   if(revision!==ipRevision)return
+   for(const c of ipRows){
+     c.schedule=combineListings(c.direct||[],data[c.tvg]||[])
+     if(!c.schedule.length)c.schedule=combineListings([],run.previous.get(c.tvg)||[])
+   }
+   ipGuidePaint()
+ })
+ const [direct]=await Promise.allSettled([request('direct'),fallback])
+ if(revision!==ipRevision)return ''
+ clearTimeout(run.timer)
+ bar.hidden=true
+ ipGuidePaint()
+ return direct.value?'':'  ·  Direct guide download unavailable'
+}
+async function savedPlaylist(file,options={}){
+ try{return await window.webkit.messageHandlers.iptv.postMessage({action:'playlist',file,...options})}
+ catch{return ''}
+}
+async function refreshIPTV(force,manual=false){
+ if(ipGuideRun){
+   clearTimeout(ipGuideRun.timer)
+   ipGuideRun=null
+   window.webkit.messageHandlers.iptv?.postMessage({action:'cancel'}).catch(()=>{})
+ }
+ $('ipProgress').hidden=true
  const revision=++ipRevision
  ipRequest?.abort()
- for(const f of ipLists.keys())if(!ipSelected.includes(f))ipLists.delete(f)
+ for(const f of ipLists.keys())if(!ipSelected.includes(f)){ipLists.delete(f);savedPlaylist(f,{remove:true})}
  if(!force||!ipSelected.length)applyIPTV()
  if(!ipSelected.length){ipStatus();return}
  const request=ipRequest=new AbortController()
@@ -758,11 +828,19 @@ async function refreshIPTV(force){
      try{
        const r=await window.fetch(ipSource+file,{cache:'no-cache',credentials:'omit',signal:request.signal,referrerPolicy:'no-referrer'})
        if(!r.ok)throw Error()
-       const rows=parseIPTV(await r.text(),file)
+       const text=await r.text(),rows=parseIPTV(text,file)
        if(revision!==ipRevision)return
        if(!rows.length)throw Error()
        ipLists.set(file,rows)
-     }catch{errors++}
+       savedPlaylist(file,{text})
+     }catch{
+       errors++
+       if(revision!==ipRevision)return
+       if(!ipLists.has(file)){
+         const saved=parseIPTV(await savedPlaylist(file),file)
+         if(revision===ipRevision&&saved.length)ipLists.set(file,saved)
+       }
+     }
    }
  }
  const timeout=setTimeout(()=>request.abort(),45000)
@@ -773,17 +851,9 @@ async function refreshIPTV(force){
  applyIPTV()
  const ids=ipRows.map(c=>c.tvg).filter(Boolean)
  const warning=errors?'  ·  '+errors+' playlists unavailable or without HTTPS HLS':''
- if(ids.length){
-   ipStatus('Updating programme listings…')
-   try{
-     const data=await window.webkit.messageHandlers.iptv.postMessage(ids)
-     if(revision!==ipRevision)return
-     for(const c of ipRows)c.schedule=data[c.tvg]||[]
-     if(channels[index]?.iptv)details()
-     guide()
-   }catch{if(revision!==ipRevision)return;ipStatus('Guide unavailable · Will retry automatically'+warning);return}
- }
- ipStatus();$('ipStatus').textContent+=warning
+ const note=ids.length?await loadIPGuides(ids,revision,manual):''
+ if(revision!==ipRevision)return
+ ipStatus();$('ipStatus').textContent+=warning+note
 }
 setInterval(()=>{if(ipSelected.length)refreshIPTV(true)},3600000)
 function ipDetails(c,t){

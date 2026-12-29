@@ -6,6 +6,7 @@ d=../Dial.app/Contents
 mkdir -p "$d/Frameworks"
 mkdir -p "$d/MacOS" "$d/Resources"
 swiftc -target arm64-apple-macosx14.0 -module-cache-path /tmp/dial-swift-cache -O -F ../.build/Sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks main.swift IPTV.swift GuideScale.swift Twitch.swift Account.swift Gamepad.swift Xbox.swift YouTubeTV.swift -o "$d/MacOS/Dial"
+bash ../scripts/epg/build.sh
 cp guide.html ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
 rm -rf "$d/Frameworks/Sparkle.framework"
 ditto ../.build/Sparkle/Sparkle.framework "$d/Frameworks/Sparkle.framework"
@@ -21,8 +22,8 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>0.9.43</string>
-<key>CFBundleVersion</key><string>54</string>
+<key>CFBundleShortVersionString</key><string>0.9.44</string>
+<key>CFBundleVersion</key><string>55</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>
