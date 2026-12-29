@@ -1,4 +1,4 @@
-Dial 0.9.48 • Apple silicon Mac
+Dial 0.9.49 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -142,7 +142,7 @@ For repeat local builds, provide the same valid signing identity with DIAL_SIGN_
 
 IPTV-ORG
 Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
-Channels start at 4000 in subscription order. The IPTV-ORG guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
+Channels start at 4000 in subscription order. The IPTV guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
 Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Refresh requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
 Dial stores playlists and schedules locally in ~/Library/Application Support/ca.dforward.dial/EPG. Cached listings are refreshed every four hours while Dial runs. Direct requests reveal the requested channel and date and your IP address to the provider. Switching off a playlist stops new requests for channels exclusive to it.
 https://github.com/iptv-org/iptv/tree/master/streams
@@ -154,5 +154,5 @@ Pluto TV playlists use native channel IDs to match regional XMLTV listings, incl
 Settings → IPTV-ORG → Auto-hide unavailable streams is off by default. When enabled, Dial checks HLS playlists in the background at startup, when adding a playlist, and on hourly or manual refresh. This contacts stream providers without playing media. Automatically hidden stations return after a successful check. Inconclusive checks leave visibility unchanged. Dial also checks playback when you tune a station. If no feed starts within 20 seconds per attempt, the station moves to Hidden Channels. Restore one there or turn the switch off to restore all automatically hidden stations. Manually hidden stations stay hidden. Missing programme listings alone never hide a station.
 Programme listings appear in the open guide as downloads arrive. You can leave Settings while the update runs.
 
-IPTV channels appear under IPTV-ORG and their matching guide categories. Dial uses a bundled IPTV-ORG category index, station names and programme tags as schedules arrive. A station may appear in several categories. Settings → Colour categories hides or shows the colour cues without changing filters.
+IPTV channels appear under IPTV and their matching guide categories. Dial uses a bundled IPTV-ORG category index, station names and programme tags as schedules arrive. A station may appear in several categories. Settings → Colour categories hides or shows the colour cues without changing filters.
 Dial checks for new releases at launch and hourly while running. Settings shows the latest check or an update ready to install when Dial quits.

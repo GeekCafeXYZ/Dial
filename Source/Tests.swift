@@ -783,8 +783,8 @@ js.evaluateScript(#"""
  assert(stations.length===1&&stations[0].tvg==='Example.ca@SD')
  ipSelected=['ca.m3u'];ipLists.set('ca.m3u',stations.concat(parseIPTV(raw.replace('live.m3u8','backup.m3u8'),'ca.m3u')));applyIPTV()
  const c=ipRows[0]
- assert(categoryCounts().get('IPTV-ORG')===1&&c.number===4000&&liveRowCount()===0)
- switchCategory('IPTV-ORG');assert(listed(c))
+ assert(categoryCounts().get('IPTV')===1&&c.number===4000&&liveRowCount()===0)
+ switchCategory('IPTV');assert(listed(c))
  c.schedule=[[sec()-60,sec()+300,'Current show'],[sec()+300,sec()+900,'Following show']]
  const old=document.createElement
  document.createElement=tag=>tag!=='video'?node():Object.assign(node(),{
@@ -979,18 +979,18 @@ js.evaluateScript(#"""
  ipCatalog={'Example.ca':['sports','sports'],'Kids.ca':['kids','animation']}
  channels=[sports,news,kids,other,series]
  hiddenIds.clear();ipHidden.clear();category=allCategory
- assert(categoryCounts().get('IPTV-ORG')===5&&categoryCounts().get('Sports')===1)
+ assert(categoryCounts().get('IPTV')===5&&categoryCounts().get('Sports')===1)
  assert(genres(news)[0]==='News'&&genres(other)[0]==='Other')
  assert(genres(series).includes('TV Series')&&genres(series).includes('Comedy'))
  assert(genres(kids).includes('Animation')&&genres(kids).includes('Kids'))
  category='Animation';assert(inCategory(kids)&&!inCategory(sports)&&guideGenre(kids)==='Animation')
- category='IPTV-ORG';assert(channels.every(inCategory))
- hiddenIds.add(kids.id);assert(!categoryCounts().has('Animation')&&categoryCounts().get('IPTV-ORG')===4)
+ category='IPTV';assert(channels.every(inCategory))
+ hiddenIds.add(kids.id);assert(!categoryCounts().has('Animation')&&categoryCounts().get('IPTV')===4)
  hiddenIds.clear()
  let prefs
  window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
  categoryColours=true;$('categoryColours').onclick()
- assert(!prefs.categoryColours&&$('colourState').textContent==='Off'&&category==='IPTV-ORG')
+ assert(!prefs.categoryColours&&$('colourState').textContent==='Off'&&category==='IPTV')
  assert(categoryOrder.every(c=>/^#[0-9a-f]{6}$/i.test(categoryPalette[c])))
  assert(new Set(Object.values(categoryPalette)).size===categoryOrder.length)
  const before=categoryCounts().get('Music')
@@ -1002,3 +1002,9 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS IPTV station and EPG genres, multiple categories, hidden counts, unique colours, preference and live recategorization")
+
+precondition(!html.contains(".colourGuide .row .station::before"))
+precondition(html.contains(".colourGuide #categoryTabs button::before") && html.contains(".colourGuide .row:not(.watchRow) .slot"))
+precondition(html.contains("<span>Colour categories</span>") && html.contains(".settingRow strong,#categoryColours>span:first-child"))
+precondition(html.contains("id=ipManage><span>IPTV-ORG") && !source.contains("'IPTV-ORG'"))
+print("PASS IPTV guide labels, Settings attribution, matching preference typography and no station bar")

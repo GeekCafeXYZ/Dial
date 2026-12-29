@@ -231,7 +231,7 @@ body.twitchPlaying:not(.wide) #screen{min-width:400px;min-height:300px}
 .settingsBody>*,#twitchCard,#hiddenCard{margin:0 0 10px}
 #hiddenCard{margin-bottom:0}
 .settingRow{padding:12px 16px}
-.settingRow strong{font-size:14px;font-weight:600}
+.settingRow strong,#categoryColours>span:first-child{font-size:14px;font-weight:600}
 .settingRow+.settingRow,#management,#laterManage{border-top:1px solid #ffffff20}
 .settingCopy small,.settingCard p{display:block;font-size:12px;line-height:1.4;color:#d5dfef;margin:3px 0 0}
 #settings .settingCard p{margin:-4px 16px 12px;overflow-wrap:anywhere}
@@ -330,8 +330,6 @@ main{margin-bottom:15px}
 .colourGuide #categoryTabs button::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--genre);margin-right:7px;vertical-align:1px}
 .colourGuide #categoryTabs button.picked{background:linear-gradient(135deg,#ffffff50,transparent),var(--genre);color:#101927}
 .colourGuide #categoryTabs button.picked::before{background:#101927}
-.colourGuide .row .station{position:relative}
-.colourGuide .row .station::before{position:absolute;content:'';left:3px;top:17%;height:66%;width:4px;border-radius:4px;background:var(--genre)}
 .colourGuide .row:not(.watchRow) .slot:not(.padFocus){background-color:color-mix(in srgb,var(--genre) 12%,transparent)}
 .colourGuide .row:not(.watchRow) .slot:is(.current,.chosen):not(.padFocus){background-color:color-mix(in srgb,var(--genre) 24%,transparent)}
 .colourGuide .row:not(.watchRow) .slot small{color:color-mix(in srgb,var(--genre) 68%,white)}
@@ -366,7 +364,7 @@ main{margin-bottom:15px}
 <div class=settingRow><strong>Guide size</strong>
 <div id=sizeOptions role=group aria-label="Guide size"><button id=size-auto>Auto</button><button id=size-compact>Compact</button><button id=size-large>Large</button><button id=size-extra>Extra large</button></div>
 </div>
-<button id=categoryColours class=serviceToggle role=switch aria-checked=true><strong>Colour categories</strong><span id=colourState>On</span></button>
+<button id=categoryColours class=serviceToggle role=switch aria-checked=true><span>Colour categories</span><span id=colourState>On</span></button>
 <div class=settingRow><strong>Guide source</strong>
 <div id=guideSource role=group aria-label="Guide source"><button id=mine>My guide</button><button id=demo>Sample guide</button></div>
 </div>
@@ -1041,7 +1039,7 @@ setInterval(()=>{if(ipSelected.length)refreshIPTV(true)},3600000)
 function ipDetails(c,t){
  const current=c.schedule.find(([s,e])=>s<=t&&t<e)
  const next=c.schedule.find(([s])=>s>t)
- $('source').hidden=true;$('mode').className='tag streaming';$('mode').textContent='IPTV-ORG'
+ $('source').hidden=true;$('mode').className='tag streaming';$('mode').textContent='IPTV'
  $('meter').hidden=true;$('restart').disabled=true
  $('title').textContent=current?.[2]||c.name
  $('by').textContent=c.name+'  ·  Channel '+c.number
@@ -1061,7 +1059,7 @@ function ipTrack(tr,c,i,t){
    b.style.left=(left-base)/36+'%';b.style.width='calc('+((right-left)/36)+'% - 4px)'
    b.program={start:left,end:right,name}
    b.title=scheduled?fmt(start)+' – '+fmt(end)+' · '+name:name
-   el(b,'small','',scheduled?fmt(start):'IPTV-ORG');el(b,'span','clip',name)
+   el(b,'small','',scheduled?fmt(start):'IPTV');el(b,'span','clip',name)
    b.onclick=()=>selectChannel(i)
    cursor=right
  }
@@ -1199,7 +1197,7 @@ function playMusic(){
  video.playsInline=true;video.controls=false;video.disablePictureInPicture=true
  $('cc').disabled=true
  const status=msg=>{if(video===musicPlayer)$('notice').textContent=msg}
- status(shown.iptv?'Connecting to IPTV-ORG…':'Connecting to Stingray…')
+ status(shown.iptv?'Connecting to IPTV…':'Connecting to Stingray…')
  video.onwaiting=()=>status('Buffering…')
  let started=false,timer=null,canHide=!!shown.iptv
  video.cancelStart=()=>{if(timer!==null){window.clearTimeout(timer);timer=null}}
@@ -2110,7 +2108,7 @@ if(document.addEventListener){
 const allCategory='All Channels'
 let category=allCategory
 const categoryPalette={
- 'All Channels':'#e3ebfb','Live now':'#ff7979',Twitch:'#c6a1ff','IPTV-ORG':'#68e7de',
+ 'All Channels':'#e3ebfb','Live now':'#ff7979',Twitch:'#c6a1ff','IPTV':'#68e7de',
  News:'#78bcff',Sports:'#79e693',Gaming:'#c69aff',Technology:'#59d9ff',Entertainment:'#ff97d6',
  Movies:'#ffad70','TV Series':'#aaaaff',Comedy:'#ffdc61',Kids:'#66efc2',Animation:'#f3a9ff',
  Documentaries:'#a5d47d',Music:'#ff89ae','Film & TV':'#ffbc96',Education:'#82dfeb',
@@ -2240,7 +2238,7 @@ function categoryCounts(){
  if(c===laterChannel||isMix(c))continue
  if(c===xboxChannel){counts.set('Gaming',(counts.get('Gaming')||0)+1);continue}
  if(c.iptv){
-   for(const label of ['IPTV-ORG',...genres(c)])counts.set(label,(counts.get(label)||0)+1)
+   for(const label of ['IPTV',...genres(c)])counts.set(label,(counts.get(label)||0)+1)
    continue
  }
  if(c.music){counts.set('Music',(counts.get('Music')||0)+1);continue}
@@ -2249,7 +2247,7 @@ function categoryCounts(){
  }
  return counts
 }
-function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV-ORG'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function inCategory(c){if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||c===newsChannel&&category==='News')&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
 function listed(c){if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
