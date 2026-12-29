@@ -1272,12 +1272,13 @@ async function testScheduledChannels(){
  card.open=true;assert(padItemVisible(row))
  let posts=[]
  window.webkit.messageHandlers.lineup.postMessage=m=>posts.push(m)
- const rows=[{key:'sampleA',title:'First',seconds:600},{key:'sampleB',title:'Second',seconds:1200}]
+ const rows=[{key:'sampleA',title:'First',seconds:600,icon:'https://ei.phncdn.com/example.jpg'},{key:'sampleB',title:'Second',seconds:1200}]
  assert(adultVideos([...rows,rows[0],{key:'bad/url',title:'Bad',seconds:1},{key:'other',title:'Bad',seconds:-5}]).length===2)
  window.webkit.messageHandlers.adultListings={postMessage:async()=>rows}
  await refreshAdult()
  const c=adultRows[0]
  assert(available(c)&&listed(c)&&c.videos.length===2)
+ assert(c.icon===rows[0].icon)
  const slot=at(c,sec())
  clock=slot.start+45
  assert(tuneNumber('9001').includes('Test Name')&&active&&shown.adult&&pageOpen&&!replay&&!tvOpen)

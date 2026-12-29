@@ -13,8 +13,25 @@
       visibility:hidden!important;opacity:0!important;pointer-events:none!important
     }
     #player video::-webkit-media-controls {display:none!important}
+    /* The pause grid and seek bar are separate layers with changing class names.
+       Keep only the branch carrying the scheduled video, including on pause. */
+    #player[data-dial-feature] :is(.mgp_related,.mgp_relatedVideos,.mgp_grid),
+    #player[data-dial-feature] > :not(video, :has(video)),
+    #player[data-dial-feature] :has(video) > :not(video, :has(video)) {
+      opacity:0!important;visibility:hidden!important;pointer-events:none!important
+    }
+    #player[data-dial-feature] video {
+      opacity:1!important;visibility:visible!important;filter:none!important
+    }
   `
   document.head.appendChild(style)
+  function syncLayers(video) {
+    const root = video?.closest?.('#player')
+    if (!root) return
+    const feature = !video.error && !video.ended && video.readyState >= 2 &&
+      Number.isFinite(video.duration) && length > 0 && Math.abs(video.duration - length) <= 5
+    root.toggleAttribute('data-dial-feature', feature)
+  }
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
   function play() {
     const api = player(), video = media()
@@ -36,6 +53,7 @@
   }
   function prepare() {
     const video = media()
+    syncLayers(video)
     if (video?.controls) video.controls = false
     if (video && !video.paused && video.readyState >= 2) {
       started = true
@@ -60,5 +78,11 @@
   }, 500)
   for (const name of ['loadedmetadata','canplay','playing','durationchange'])
     document.addEventListener(name, prepare, true)
+  for (const name of ['pause','playing','seeked'])
+    document.addEventListener(name, () => syncLayers(media()), true)
+  for (const name of ['error','emptied','ended'])
+    document.addEventListener(name, event => {
+      if (event.target === media()) event.target.closest('#player')?.removeAttribute('data-dial-feature')
+    }, true)
   prepare()
 })

@@ -67,14 +67,31 @@ import WebKit
 
     static let extract = #"""
     const seen=new Set(),out=[]
+    const avatar=document.querySelector('.previewAvatarPicture img, img.jcrop-preview, .channelAvatar img, .channelLogo img')
+    let icon=''
+    for(const src of [avatar?.getAttribute('data-src'),avatar?.getAttribute('data-original'),avatar?.getAttribute('src')]){
+      if(!src)continue
+      try{
+        const url=new URL(src,location.href)
+        if(url.protocol==='https:'&&url.hostname.endsWith('.phncdn.com')&&!url.username&&!url.password&&!url.port&&url.href.length<2048){
+          icon=url.href;break
+        }
+      }catch{}
+    }
     for(const a of document.querySelectorAll('a[href*="view_video.php?"]')){
       const link=new URL(a.href,location.href)
       const key=link.searchParams.get('viewkey')
       if(link.origin!==location.origin||!key||!/^[A-Za-z0-9_-]{5,64}$/.test(key)||seen.has(key))continue
       const card=a.closest('li.videoBox,li.pcVideoListItem,[data-video-vkey],.videoBox,li')
       if(!card||card.closest('aside,.adContainer,.sponsored,.recommendedVideos,.relatedVideos'))continue
-      const titleLink=card.querySelector('.title a, a.title, a[title][href*="view_video.php"]')
-      const title=(titleLink?.getAttribute('title')||titleLink?.textContent||a.title||a.querySelector('img')?.alt||'').trim()
+      // The thumbnail often contains only the clock, even when it has a title attribute.
+      const titleLink=card.querySelector('.title a, a.title, .videoTitle a, a.gtm-event-thumb-click, .title')
+      const image=a.querySelector('img')
+      const title=[titleLink?.textContent,titleLink?.getAttribute('title'),titleLink?.getAttribute('data-title'),
+        a.getAttribute('title'),a.getAttribute('data-title'),image?.getAttribute('alt'),image?.getAttribute('title'),
+        card.getAttribute('data-video-title'),a.getAttribute('aria-label')]
+        .map(value=>(value||'').replace(/\s+/g,' ').trim())
+        .find(value=>value&&!/^(?:\d{1,2}:)?\d{1,3}:[0-5]\d$/.test(value))
       const time=card.querySelector('.duration,.videoDuration,[data-duration],time')
       const raw=(time?.getAttribute('data-duration')||time?.textContent||'').trim()
       const stamp=raw.match(/\b(?:\d{1,2}:)?\d{1,3}:[0-5]\d\b/)
@@ -83,6 +100,7 @@ import WebKit
       seen.add(key);out.push({key,title:title.slice(0,240),seconds})
       if(out.length>=30)break
     }
+    if(out.length&&icon)out[0].icon=icon
     return out
     """#
 }

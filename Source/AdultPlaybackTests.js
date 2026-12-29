@@ -31,6 +31,10 @@ async function test(){
   f.tick()
   let calls=0
   const video={controls:true,paused:true,readyState:0,currentTime:0,duration:NaN}
+  let isolated=false
+  const root={toggleAttribute(name,value){assert.equal(name,'data-dial-feature');isolated=value},
+    removeAttribute(){isolated=false}}
+  video.closest=()=>root
   f.video=video
   f.window.MGP={players:{player:{
     play(){
@@ -50,6 +54,7 @@ async function test(){
   video.duration=30
   f.events.playing()
   assert.equal(video.currentTime,0)
+  assert.equal(isolated,false)
   video.duration=600
   f.events.durationchange()
   assert.equal(video.currentTime,45)
@@ -58,10 +63,14 @@ async function test(){
   assert.equal(video.currentTime,55)
   await f.window.dialTogglePlayback()
   for(let i=0;i<8;i++)f.tick()
+  f.events.pause()
+  assert.equal(isolated,true)
   assert.equal(video.paused,true)
   await f.window.dialTogglePlayback()
   assert.equal(video.paused,false)
   assert.equal(calls,3)
+  f.events.error({target:video})
+  assert.equal(isolated,false)
   const native=fixture()
   native.video={paused:true,src:'blob:test',play(){this.paused=false}}
   native.tick()
