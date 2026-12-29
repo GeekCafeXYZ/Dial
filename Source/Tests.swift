@@ -1211,3 +1211,52 @@ checkPopups().catch(e=>{popupChecks=String(e)+' '+e.stack})
 """#)
 guard js.evaluateScript("popupChecks===true")!.toBool() else {print(js.evaluateScript("String(popupChecks)")!.toString()!);exit(1)}
 print("PASS future YouTube and IPTV popup, delayed response, cached description, full airtime, controller dismissal and uninterrupted playback")
+js.evaluateScript(#"""
+{
+ const owner='UC'+'q'.repeat(22),creator={name:'Creator',id:owner,videos:[['video000001','One',600]]}
+ const posts=[]
+ window.webkit.messageHandlers.lineup.postMessage=m=>posts.push(m)
+ window.webkit.messageHandlers.twitch=null;window.fetch=null
+ boot([creator],{musicEnabled:false,twitchEnabled:false})
+ assert(!adultEnabled&&adultRows.length===0&&!$('creator').hidden)
+ assert(!creatorID(newsChannel)&&!creatorID(xboxChannel)&&creatorID({owner,stream:{}})===owner)
+ ready=true;player={loadVideoById(){}}
+ padAction('dialer')
+ assert($('dialer').open&&numberBlocked())
+ padAction('select');padAction('up');padAction('right')
+ padAction('select');padAction('select')
+ assert(dialInput==='100')
+ padAction('right');padAction('select')
+ assert(!$('dialer').open&&channels[index].id===owner&&active&&!cinema)
+ setCinema(true);padAction('dialer');padAction('select');padAction('live')
+ assert($('dialer').open&&cinema)
+ padAction('restart');assert(!dialInput)
+ for(const key of '100')dialPress(key)
+ padAction('live')
+ assert(!$('dialer').open&&cinema&&channels[index].id===owner)
+ setCinema(false)
+ $('creator').onclick()
+ assert(tvOpen&&posts.at(-1)==='creator:'+owner)
+ tvReturned()
+ assert(!adultSlug('https://example.com/channels/test')&&!adultSlug('../bad'))
+ assert(adultSlug('https://www.pornhub.com/channels/test-name/')==='test-name')
+ $('adultToggle').onclick()
+ for(const name of ['Test Name','test-name','Another']){
+   $('adultName').value=name;$('adultAdd').onclick()
+ }
+ assert(adultRows.length===2&&listed(adultRows[0])&&channels.filter(c=>c.adult).length===2)
+ assert(!available(adultRows[0])&&liveRowCount()===0&&channelNumber(channels[index],index)==='100')
+ const state=JSON.parse(posts.filter(m=>m.startsWith('prefs:')).at(-1).slice(6))
+ boot([creator],state)
+ assert(adultRows.length===2&&adultRows[0].number===9001&&adultRows[1].number===9002)
+ tuneNumber('9001')
+ assert(tvOpen&&posts.at(-1)==='adult:test-name')
+ tvReturned()
+ $('adultToggle').onclick()
+ assert(!channels.some(c=>c.adult)&&tuneNumber('9001').includes('unavailable'))
+ $('adultToggle').onclick()
+ assert(channels.filter(c=>c.adult).length===2)
+ padAction('dialer');padAction('back');assert(!$('dialer').open)
+}
+"""#)
+print("PASS controller number pad, guide and fullscreen tuning, channel navigation, opt-in channel shortcuts, persistence and isolation")

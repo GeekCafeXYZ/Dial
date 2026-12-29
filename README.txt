@@ -1,8 +1,12 @@
-Dial 1.0.4 • Apple silicon Mac
+Dial 1.0.5 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
-SETTINGS IN 1.0.1
+CHANNEL SHORTCUTS
+Select View channel on a YouTube subscription to open the creator page in Dial’s Discover browser. The creator page uses the regular YouTube layout with the same sign-in as Discover. Use Menu or Escape to return.
+Settings → Adult channels is off by default. Adults can enable it and enter a Pornhub channel name or its /channels/ URL to save a shortcut at 9001–9999. Names are saved on this Mac. Pages open only when selected, in a separate temporary browser session. The website controls access, verification and playback. Shortcuts have no schedule and are not checked until opened. Remove deletes a shortcut. Turning the section off hides all shortcuts and retains the names.
+
+SETTINGS
 IPTV logos use a slate background with edge contrast. Both YouTube management rows use the same red styling.
 If Twitch rejects renewal, open Settings → Manage Twitch and choose Reconnect Twitch. If Dial reports a client configuration issue, confirm that the Twitch app is registered as Public and enter its public Client ID. Never enter a client secret.
 YouTube → Subscription categories lets you search your subscriptions and assign a guide category on this Mac. Automatic restores video-based categories. This does not change YouTube.
@@ -31,14 +35,15 @@ swift Tests.swift
 swiftc Account.swift AccountTests.swift -o /tmp/DialAccountTests && /tmp/DialAccountTests
 
 GAMEPAD
-Dial accepts macOS Game Controller input when its window is active. Check for your controller name beside My subscriptions. The white outline shows where Select will act. Depending on your controller and macOS button mapping, face buttons may follow position rather than the printed label.
+Dial accepts macOS Game Controller input when its window is active. Check for your controller name beside Dial. The white outline shows where Select will act. Depending on your controller and macOS button mapping, face buttons may follow position rather than the printed label.
 D-pad or left stick — move between channels, shows and controls. Hold to repeat.
 A — preview the selected channel in the guide. Press A again on that channel for video only. In video-only mode, A toggles playback.
 B — close the panel, return to the fullscreen guide or return to the current channel and time.
 X / Y — restart / go live.
 L / R — cycle guide categories. While watching fullscreen, switch channels within the selected category.
 ZL / ZR — jump a page in the guide.
-Menu (+) — toggle between video and guide. Options (−) — account panel.
+Menu (+) — toggle between video and guide. Tap View or Options (−) for the channel dialer, or hold it for Settings.
+In the dialer use the D-pad and A to enter digits and select Go. X deletes a digit, Y tunes and B cancels. The dialer works in the guide and fullscreen.
 Right stick click — play or pause.
 Use your keyboard for text entry and the browser for Google sign-in.
 Run gamepad repeat checks in Source with swiftc Gamepad.swift PadTests.swift -o /tmp/DialPadTests && /tmp/DialPadTests
@@ -176,4 +181,4 @@ Settings → IPTV-ORG → Auto-hide unavailable streams is off by default. When 
 Programme listings appear in the open guide as downloads arrive. You can leave Settings while the update runs.
 
 IPTV channels appear under IPTV and their matching guide categories. Dial uses a bundled IPTV-ORG category index, station names and programme tags as schedules arrive. A station may appear in several categories. Settings → Colour categories hides or shows the colour cues without changing filters.
-Dial checks for new releases at launch and hourly while running. Settings shows the latest check or an update ready to install when Dial quits.
+Dial checks for new releases at launch and hourly while running. From 1.0.5 onward, choose Install Update to download, install and relaunch, or Remind Me Later to postpone.

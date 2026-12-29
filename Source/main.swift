@@ -37,9 +37,9 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     func windowDidChangeScreen(_ notification:Notification){applyGuideSize()}
     func windowDidEnterFullScreen(_ notification:Notification){applyGuideSize()}
     private var tv:YouTubeTV?
-    func openTV(_ host:WKWebView){
+    func openTV(_ host:WKWebView,page:TVPage){
         guard tv==nil,xbox==nil else{return}
-        let session=YouTubeTV(host:host)
+        let session=YouTubeTV(host:host,page:page)
         tv=session
         gamepad.tvInput={ [weak session] action in session?.control(action) }
         session.finished={ [weak self,weak host] message in
@@ -358,27 +358,26 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
         if s=="updateStatus",host===guideView {
-            let updater=updaterController.updater
             let last=updater.lastUpdateCheckDate.map {DateFormatter.localizedString(from:$0,dateStyle:.short,timeStyle:.short)}
-            let mode=updater.automaticallyChecksForUpdates ? (updater.automaticallyDownloadsUpdates ? "Automatic updates on" : "Automatic checks on") : "Automatic checks off"
-            let status=updateStatus.pending.map{"Dial "+$0+" downloaded · Installs when you quit"} ?? (mode+(last.map{" · Last check "+$0} ?? ""))
+            let mode=updater.automaticallyChecksForUpdates ? "Ask before installing" : "Automatic checks off"
+            let status=mode+(last.map{" · Last check "+$0} ?? "")
             host.callAsyncJavaScript("document.getElementById('updateStatus').textContent=statusText",arguments:["statusText":status],in:nil,in:.page,completionHandler:nil)
             return
         }
-        if s=="updates",host===guideView {updaterController.checkForUpdates(nil);return}
+        if s=="updates",host===guideView {updater.checkForUpdates();return}
         if s=="typing" || s=="tuning" {
             typing=s=="typing"
             if typing {clearNumber()}
             return
         }
-        if s=="youtubeTV" || s=="xbox" {clearNumber();typing=false}
+        if s=="xbox" {clearNumber();typing=false}
         if s.hasPrefix("size:"),let choice=GuideScale(rawValue:String(s.dropFirst(5))){
             guideSize=choice
             UserDefaults.standard.set(choice.rawValue,forKey:"guideSize")
             applyGuideSize()
             return
         }
-        if s=="youtubeTV" {openTV(host);return}
+        if host===guideView,let page=TVPage(s) {clearNumber();typing=false;openTV(host,page:page);return}
         if s=="xbox" {openXbox(host);return}
         let d = UserDefaults.standard
         if host===guideView,s.hasPrefix("stations:"),s.utf8.count<=500009 {
@@ -459,7 +458,7 @@ func addMenu(_ name:String,_ items:[(String,String,String)]){
 addMenu("Dial",[("Quit Dial","terminate:","q")])
 addMenu("Edit",[("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")])
 addMenu("Window",[("Minimize","performMiniaturize:","m"),("Full Screen","toggleFullScreen:","f"),("Close","performClose:","w")])
-menu.item(at:2)?.submenu?.addItem(withTitle:"Return from YouTube",action:#selector(Host.backFromTV),keyEquivalent:"").target=host
+menu.item(at:2)?.submenu?.addItem(withTitle:"Return to Guide",action:#selector(Host.backFromTV),keyEquivalent:"").target=host
 let xboxMenu=NSMenu(title:"Xbox")
 menu.addItem(withTitle:"Xbox",action:nil,keyEquivalent:"").submenu=xboxMenu
 xboxMenu.addItem(withTitle:"Xbox Remote Play · 02",action:#selector(Host.tuneXbox),keyEquivalent:"2").target=host
@@ -467,24 +466,33 @@ xboxMenu.addItem(withTitle:"Retry Remote Play",action:#selector(Host.retryXbox),
 xboxMenu.addItem(withTitle:"Return to Guide",action:#selector(Host.leaveXbox),keyEquivalent:"").target=host
 xboxMenu.addItem(withTitle:"Forget Preferred Console",action:#selector(Host.forgetConsole),keyEquivalent:"").target=host
 app.mainMenu = menu
-final class UpdateStatus:NSObject,SPUUpdaterDelegate {
-    var pending:String?
-    func updater(_ updater:SPUUpdater,willInstallUpdateOnQuit item:SUAppcastItem,immediateInstallationBlock immediateInstallHandler:@escaping ()->Void)->Bool {
-        pending=item.displayVersionString
-        return false
+// Keep Sparkle's standard update/reminder prompt. Only the user's Install
+// choice can authorize relaunch once the signed archive is ready.
+final class DialUpdateDriver:SPUStandardUserDriver {
+    private var approved=false
+    override func showUpdateFound(with appcastItem:SUAppcastItem,state:SPUUserUpdateState,reply:@escaping (SPUUserUpdateChoice)->Void){
+        approved=false
+        super.showUpdateFound(with:appcastItem,state:state){ [weak self] choice in
+            self?.approved = choice == .install
+            reply(choice)
+        }
     }
+    override func showReady(toInstallAndRelaunch reply:@escaping (SPUUserUpdateChoice)->Void){
+        if approved {approved=false;reply(.install)}
+        else {super.showReady(toInstallAndRelaunch:reply)}
+    }
+    override func dismissUpdateInstallation(){approved=false;super.dismissUpdateInstallation()}
 }
-let updateStatus=UpdateStatus()
-let updaterController = SPUStandardUpdaterController(startingUpdater:false,updaterDelegate:updateStatus,userDriverDelegate:nil)
+let updateDriver=DialUpdateDriver(hostBundle:.main,delegate:nil)
+let updater=SPUUpdater(hostBundle:.main,applicationBundle:.main,userDriver:updateDriver,delegate:nil)
 let launchUpdater=NotificationCenter.default.addObserver(forName:NSApplication.didFinishLaunchingNotification,object:app,queue:.main){ _ in
-    updaterController.startUpdater()
-    let updater=updaterController.updater
+    do {try updater.start()} catch {NSApp.presentError(error);return}
     if updater.automaticallyChecksForUpdates && !updater.sessionInProgress {
         updater.checkForUpdatesInBackground()
     }
 }
-let updateItem = NSMenuItem(title:"Check for Updates…",action:#selector(SPUStandardUpdaterController.checkForUpdates(_:)),keyEquivalent:"")
-updateItem.target = updaterController
+let updateItem = NSMenuItem(title:"Check for Updates…",action:#selector(SPUUpdater.checkForUpdates),keyEquivalent:"")
+updateItem.target = updater
 menu.item(at:0)?.submenu?.insertItem(updateItem,at:0)
 host.start()
 let observer = NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:host.window,queue:.main){_ in NSApp.terminate(nil)}

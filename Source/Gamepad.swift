@@ -21,7 +21,21 @@ struct PadRepeat {
         return result
     }
 }
+struct ViewPress {
+    private var start:Double?
+    private var held=false
+    mutating func action(down:Bool,time:Double)->String? {
+        if down {
+            if start==nil {start=time}
+            if !held,let start,time-start>=0.55 {held=true;return "account"}
+            return nil
+        }
+        defer {start=nil;held=false}
+        return start != nil && !held ? "dialer" : nil
+    }
+}
 @MainActor final class Gamepad {
+    var viewPress=ViewPress()
     var xboxExit:(()->Void)? {didSet{comboStart=nil}}
     private var comboStart:TimeInterval?
     var tvInput:((String)->Void)?
@@ -52,6 +66,7 @@ struct PadRepeat {
             return
         }
         var pressed=Set<String>()
+        var viewDown=false
         var names=[String]()
         for pad in GCController.controllers(){
             let name=pad.vendorName ?? pad.productCategory
@@ -63,7 +78,8 @@ struct PadRepeat {
             if let g=pad.extendedGamepad {
                 names.append(name)
                 direction(g.dpad);direction(g.leftThumbstick)
-                let buttons:[(GCControllerButtonInput?,String)]=[(g.buttonA,"select"),(g.buttonB,"back"),(g.buttonX,"restart"),(g.buttonY,"live"),(g.leftShoulder,"previous"),(g.rightShoulder,"next"),(g.leftTrigger,"pageUp"),(g.rightTrigger,"pageDown"),(g.buttonMenu,"wide"),(g.buttonOptions,"account"),(g.leftThumbstickButton,"captions"),(g.rightThumbstickButton,"pause")]
+                if g.buttonOptions?.isPressed==true {viewDown=true}
+                let buttons:[(GCControllerButtonInput?,String)]=[(g.buttonA,"select"),(g.buttonB,"back"),(g.buttonX,"restart"),(g.buttonY,"live"),(g.leftShoulder,"previous"),(g.rightShoulder,"next"),(g.leftTrigger,"pageUp"),(g.rightTrigger,"pageDown"),(g.buttonMenu,"wide"),(g.leftThumbstickButton,"captions"),(g.rightThumbstickButton,"pause")]
                 for (b,action) in buttons where b?.isPressed==true {pressed.insert(action)}
             }else if let g=pad.microGamepad {
                 names.append(name);direction(g.dpad)
@@ -76,6 +92,10 @@ struct PadRepeat {
             lastName=name
             web.callAsyncJavaScript("padStatus(name)",arguments:["name":name],in:nil,in:.page,completionHandler:nil)
         }
+        if !active || sheetInput != nil || tvInput != nil || names.isEmpty {
+            viewPress=ViewPress()
+            if viewDown {pressed.insert("account")}
+        } else if let action=viewPress.action(down:viewDown,time:ProcessInfo.processInfo.systemUptime) {pressed.insert(action)}
         if !active {events=PadRepeat();active=true;if !pressed.isEmpty{events.previous=pressed;events.next=ProcessInfo.processInfo.systemUptime+0.45;return}}
         for action in events.changes(pressed,time:ProcessInfo.processInfo.systemUptime){
             if let handler=sheetInput {handler(action);return}
