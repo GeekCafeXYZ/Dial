@@ -43,11 +43,11 @@ Tap **View/Options** for the channel dialer or hold it for Settings. Use the D-p
 
 **View channel** opens the selected creator in the YouTube TV interface with the same remote controls as Discover.
 
-Optional **Adult channels** are off by default. Adults can add a Pornhub channel name or URL in Settings. Dial builds schedules at 9001–9999 from up to 30 publicly listed videos per channel. The guide refreshes hourly. Channel names and numbers are saved locally, while video listings and the separate browsing session stay in memory. Use **Open site** for site verification if required. Availability and embedded playback depend on the provider.
+Optional **Adult channels** are off by default. Adults can add a Pornhub channel name or URL in Settings. Delete Channel removes the listing from both the guide and Settings. Dial builds schedules at 9001–9999 from up to 30 publicly listed videos per channel. The guide refreshes hourly. Channel names and numbers are saved locally, while video listings and the separate browsing session stay in memory. Use **Open site** for site verification if required. Availability and embedded playback depend on the provider.
 
 ## Updates
 
-Install 0.9.40 or newer once to enable updates. Starting with 0.9.48, Dial checks at launch and hourly while open when automatic checks are enabled. Starting with 1.0.5, Dial asks before installing. Choose Install Update to download the update and relaunch, or Remind Me Later to postpone. To check immediately, choose **Check for Updates…** in Settings or the Dial menu. Sparkle verifies the signed feed and archive. Publishing source alone does not update installed apps.
+Install 0.9.40 or newer once to enable updates. Starting with 0.9.48, Dial checks at launch and hourly while open when automatic checks are enabled. Starting with 1.0.5, Dial asks before installing. Use the D-pad to select, A to confirm, or B to postpone. Choose Install & Restart to download the update and relaunch, or Remind Me Later to postpone. To check immediately, choose **Check for Updates…** in Settings or the Dial menu. Sparkle verifies the signed feed and archive. Publishing source alone does not update installed apps.
 
 ## Build and test
 

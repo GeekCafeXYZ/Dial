@@ -1264,6 +1264,12 @@ print("PASS controller number pad, guide and fullscreen tuning, channel navigati
 js.evaluateScript(#"""
 let adultChecks=false
 async function testScheduledChannels(){
+ const summary={getClientRects:()=>[{}],contains:item=>item===summary}
+ const card={tagName:'DETAILS',open:false,querySelector:()=>summary}
+ summary.parentElement=card
+ const row={parentElement:{parentElement:card},getClientRects:()=>[{}]}
+ assert(padItemVisible(summary)&&!padItemVisible(row))
+ card.open=true;assert(padItemVisible(row))
  let posts=[]
  window.webkit.messageHandlers.lineup.postMessage=m=>posts.push(m)
  const rows=[{key:'sampleA',title:'First',seconds:600},{key:'sampleB',title:'Second',seconds:1200}]
@@ -1278,6 +1284,7 @@ async function testScheduledChannels(){
  const requests=()=>posts.filter(x=>x.adultKey)
  assert(requests().at(-1).seconds===45&&requests().at(-1).adultKey===slot.id.slice(3))
  assert(!posts.some(m=>m.video)&&!lastChannel&&$('unsubscribe').hidden)
+ assert($('hide').textContent==='Delete Channel'&&['cc','live','restart','playToggle'].every(id=>$(id).hidden))
  selectChannel(index)
  assert(cinema&&requests().length===1)
  setCinema(false)
@@ -1302,6 +1309,13 @@ async function testScheduledChannels(){
  await loading
  assert(!pageOpen&&!channels.includes(c)&&!adultEnabled&&!adultReading&&c.videos.length===2)
  assert(!posts.some(m=>typeof m==='string'&&m.startsWith('prefs:')&&m.includes('sampleA')))
+ window.webkit.messageHandlers.adultListings.postMessage=async()=>rows
+ $('adultToggle').onclick()
+ await refreshAdult()
+ tuneNumber('9001')
+ $('hide').onclick()
+ assert(!pageOpen&&!channels.includes(c)&&!adultRows.some(item=>item.id===c.id)&&!hiddenIds.has(c.id))
+ assert(adultRows.length===1&&$('hide').textContent==='Hide channel'&&!$('playToggle').hidden)
  adultChecks=true
 }
 testScheduledChannels().catch(e=>{adultChecks=String(e)+' '+e.stack})

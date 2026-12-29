@@ -24,7 +24,13 @@ struct PadRepeat {
 struct ViewPress {
     private var start:Double?
     private var held=false
-    mutating func action(down:Bool,time:Double)->String? {
+    private var consumed=false
+    mutating func action(down:Bool,time:Double,routed:Bool=false)->String? {
+        // A press that closed a sheet or Discover belongs to it through release.
+        if routed || consumed {
+            start=nil;held=false;consumed=down
+            return nil
+        }
         if down {
             if start==nil {start=time}
             if !held,let start,time-start>=0.55 {held=true;return "account"}
@@ -53,8 +59,8 @@ struct ViewPress {
         }
     }
     func poll(){
-        guard let web,NSApp.isActive, (web.window?.isKeyWindow==true && web.window?.attachedSheet==nil) || (sheetInput != nil && web.window?.attachedSheet?.isKeyWindow==true) else{active=false;return}
-        if let exit=xboxExit {
+        guard let web,NSApp.isActive, (web.window?.isKeyWindow==true && web.window?.attachedSheet==nil) || (sheetInput != nil && NSApp.keyWindow?.sheetParent != nil) else{active=false;return}
+        if let exit=xboxExit,sheetInput==nil {
             let held=GCController.controllers().contains { pad in
                 guard let g=pad.extendedGamepad else{return false}
                 return g.buttonOptions?.isPressed==true && g.buttonMenu.isPressed
@@ -92,10 +98,9 @@ struct ViewPress {
             lastName=name
             web.callAsyncJavaScript("padStatus(name)",arguments:["name":name],in:nil,in:.page,completionHandler:nil)
         }
-        if !active || sheetInput != nil || tvInput != nil || names.isEmpty {
-            viewPress=ViewPress()
-            if viewDown {pressed.insert("account")}
-        } else if let action=viewPress.action(down:viewDown,time:ProcessInfo.processInfo.systemUptime) {pressed.insert(action)}
+        let routed = !active || sheetInput != nil || tvInput != nil || names.isEmpty
+        if routed && viewDown {pressed.insert("account")}
+        if let action=viewPress.action(down:viewDown,time:ProcessInfo.processInfo.systemUptime,routed:routed) {pressed.insert(action)}
         if !active {events=PadRepeat();active=true;if !pressed.isEmpty{events.previous=pressed;events.next=ProcessInfo.processInfo.systemUptime+0.45;return}}
         for action in events.changes(pressed,time:ProcessInfo.processInfo.systemUptime){
             if let handler=sheetInput {handler(action);return}

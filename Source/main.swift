@@ -269,7 +269,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         var destination:URL?
         let adult=data["adultKey"] as? String
         if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
-            destination=URL(string:"https://www.pornhub.com/embed/"+key)
+            destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
@@ -288,21 +288,13 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 config.websiteDataStore = adultPlayer ? AdultListings.store : .nonPersistent()
                 config.mediaTypesRequiringUserActionForPlayback=[]
                 let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
-                let startPlayer="""
-                if(location.pathname.startsWith('/embed/')){
-                  let attempts=0
-                  const timer=setInterval(()=>{
-                    if(++attempts>120){clearInterval(timer);return}
-                    const video=document.querySelector('video')
-                    if(!video||video.readyState<1||!Number.isFinite(video.duration))return
-                    if(Math.abs(video.duration-\(data["length"] as? Int ?? 0))>5)return
-                    clearInterval(timer)
-                    video.currentTime=Math.min(\(offset),Math.max(0,video.duration-1))
-                    video.play().catch(()=>{})
-                  },500)
+                var script=watchStyle
+                if adultPlayer {
+                    guard let file=Bundle.main.url(forResource:"AdultPlayback",withExtension:"js"),
+                          let source=try? String(contentsOf:file,encoding:.utf8) else{return}
+                    script=source+"(\(offset),\(data["length"] as? Int ?? 0))"
                 }
-                """
-                let style=WKUserScript(source:adultPlayer ? startPlayer : watchStyle,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
+                let style=WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
                 config.userContentController.addUserScript(style)
                 let page=WKWebView(frame:.zero,configuration:config)
                 page.navigationDelegate=self
@@ -495,22 +487,83 @@ xboxMenu.addItem(withTitle:"Retry Remote Play",action:#selector(Host.retryXbox),
 xboxMenu.addItem(withTitle:"Return to Guide",action:#selector(Host.leaveXbox),keyEquivalent:"").target=host
 xboxMenu.addItem(withTitle:"Forget Preferred Console",action:#selector(Host.forgetConsole),keyEquivalent:"").target=host
 app.mainMenu = menu
-// Keep Sparkle's standard update/reminder prompt. Only the user's Install
-// choice can authorize relaunch once the signed archive is ready.
 final class DialUpdateDriver:SPUStandardUserDriver {
     private var approved=false
-    override func showUpdateFound(with appcastItem:SUAppcastItem,state:SPUUserUpdateState,reply:@escaping (SPUUserUpdateChoice)->Void){
-        approved=false
-        super.showUpdateFound(with:appcastItem,state:state){ [weak self] choice in
-            self?.approved = choice == .install
-            reply(choice)
+    private weak var prompt:NSAlert?
+    private func present(_ title:String,_ message:String,install:Bool=false,reply:@escaping (Bool)->Void){
+        super.dismissUpdateInstallation()
+        let alert=NSAlert()
+        alert.messageText=title
+        alert.informativeText=message+(install ? "\n\nD-pad to choose   •   A to confirm   •   B for later":"\n\nPress A or B to close.")
+        let primary=alert.addButton(withTitle:install ? "Install & Restart":"OK")
+        let later=install ? alert.addButton(withTitle:"Remind Me Later"):nil
+        alert.buttons.forEach{$0.controlSize = .large}
+        later?.keyEquivalent="\u{1b}"
+        prompt=alert
+        let pad=host.gamepad
+        var selected=later ?? primary
+        func route(){
+            pad.active=false
+            pad.sheetInput={action in
+                switch action {
+                case "left","up":selected=later ?? primary
+                case "right","down":selected=primary
+                case "select":selected.performClick(nil);return
+                case "back":(later ?? primary).performClick(nil);return
+                default:return
+                }
+                alert.window.defaultButtonCell=selected.cell as? NSButtonCell
+            }
         }
+        func show(){
+            guard self.prompt===alert else{return}
+            if host.window.attachedSheet != nil {
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.25){show()}
+                return
+            }
+            route()
+            alert.beginSheetModal(for:host.window){result in
+                pad.sheetInput=nil
+                pad.active=false
+                guard self.prompt===alert else{return}
+                self.prompt=nil
+                reply(result == .alertFirstButtonReturn)
+            }
+            alert.window.defaultButtonCell=selected.cell as? NSButtonCell
+        }
+        show()
+    }
+    private func offer(_ title:String,reply:@escaping (SPUUserUpdateChoice)->Void){
+        approved=false
+        present(title,"Dial will restart after the update is installed.",install:true){install in
+            self.approved=install
+            reply(install ? .install:.dismiss)
+        }
+    }
+    override func showUpdateFound(with appcastItem:SUAppcastItem,state:SPUUserUpdateState,reply:@escaping (SPUUserUpdateChoice)->Void){
+        if appcastItem.isInformationOnlyUpdate {
+            super.showUpdateFound(with:appcastItem,state:state,reply:reply)
+            return
+        }
+        offer("Dial "+appcastItem.displayVersionString+" is available",reply:reply)
+    }
+    override func showUpdateNotFoundWithError(_ error:Error,acknowledgement:@escaping ()->Void){
+        present("Dial is up to date",error.localizedDescription){_ in acknowledgement()}
+    }
+    override func showUpdaterError(_ error:Error,acknowledgement:@escaping ()->Void){
+        present("Update failed",error.localizedDescription){_ in acknowledgement()}
     }
     override func showReady(toInstallAndRelaunch reply:@escaping (SPUUserUpdateChoice)->Void){
         if approved {approved=false;reply(.install)}
-        else {super.showReady(toInstallAndRelaunch:reply)}
+        else {offer("Dial is ready to update",reply:reply)}
     }
-    override func dismissUpdateInstallation(){approved=false;super.dismissUpdateInstallation()}
+    override func dismissUpdateInstallation(){
+        approved=false
+        let sheet=prompt?.window
+        prompt=nil
+        if let sheet, sheet.sheetParent===host.window {host.window.endSheet(sheet)}
+        super.dismissUpdateInstallation()
+    }
 }
 let updateDriver=DialUpdateDriver(hostBundle:.main,delegate:nil)
 let updater=SPUUpdater(hostBundle:.main,applicationBundle:.main,userDriver:updateDriver,delegate:nil)

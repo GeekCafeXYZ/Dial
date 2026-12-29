@@ -1,9 +1,9 @@
-Dial 1.0.6 • Apple silicon Mac
+Dial 1.0.7 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
 CHANNEL SHORTCUTS
-View channel opens a subscribed creator in the YouTube TV interface using the Discover sign-in and remote controls. Use Menu or Escape to return.
+View channel opens a subscribed creator in the YouTube TV interface using the Discover sign-in and remote controls. Use View, Menu or Escape to return. Press View again to open the dialer.
 Settings → Adult channels is off by default. Adults can enter a Pornhub channel name or its /channels/ URL to add a scheduled channel at 9001–9999. Existing names are imported automatically. Dial reads up to 30 video titles and durations per channel at startup and hourly while enabled. Refresh listings checks immediately. If verification is required, use Open site and return to retry.
 Select once for a preview and again for fullscreen. Restart and Go live use the scheduled programme. The provider controls embedding, autoplay and seeking. Dial keeps channel names and numbers on this Mac. Video listings and the isolated browsing session are temporary. Adult channels do not automatically resume on launch. Turning the section off hides them and retains the names.
 
@@ -182,4 +182,4 @@ Settings → IPTV-ORG → Auto-hide unavailable streams is off by default. When 
 Programme listings appear in the open guide as downloads arrive. You can leave Settings while the update runs.
 
 IPTV channels appear under IPTV and their matching guide categories. Dial uses a bundled IPTV-ORG category index, station names and programme tags as schedules arrive. A station may appear in several categories. Settings → Colour categories hides or shows the colour cues without changing filters.
-Dial checks for new releases at launch and hourly while running. From 1.0.5 onward, choose Install Update to download, install and relaunch, or Remind Me Later to postpone.
+Dial checks for new releases at launch and hourly while running. Use the D-pad to select, A to confirm, or B to postpone. Choose Install & Restart to download, install and relaunch, or Remind Me Later to postpone.

@@ -358,6 +358,7 @@ main{margin-bottom:15px}
 #dialTotal,.dialState{margin-left:auto;white-space:nowrap;color:#abf5e7}
 #dialSummary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px}
 #dialCard[open] #dialSummary::after{transform:rotate(225deg)}
+#dialCard:not([open]) #dialList,button[hidden]{display:none!important}
 #dialList button{background:transparent;border:0;border-top:1px solid #ffffff20;border-radius:0;margin:0;box-shadow:none;font:600 14px -apple-system}
 #dialList button:hover,#dialSummary:hover{background-color:#ffffff14}
 #dialList .dialNumber{font-variant-numeric:tabular-nums;margin:0}
@@ -725,13 +726,16 @@ function showAdult(){
    el(name,'small','',c.videos.length?' · '+c.videos.length+' videos':c.checked?' · No listings':' · Pending')
    el(row,'button','','Open site').onclick=()=>openAdult(c)
    el(row,'button','','Remove').onclick=()=>{
-     hiddenIds.delete(c.id)
-     adultRows=adultRows.filter(item=>item!==c)
-     $('adultMsg').textContent='Channel removed.'
-     changeAdult()
+     removeAdult(c)
      if(padUsing)padMark($('adultAdd'))
    }
  }
+}
+function removeAdult(c){
+ hiddenIds.delete(c.id)
+ adultRows=adultRows.filter(item=>item.id!==c.id)
+ changeAdult()
+ $('adultMsg').textContent='Channel removed.'
 }
 function changeAdult(){
  cancelAdult()
@@ -2306,6 +2310,8 @@ function manuallyVisible(c){return !hiddenIds.has(ownerId(c))&&!(c.iptv&&ipHidde
 function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
+ for(const id of ['live','restart','cc','playToggle'])$(id).hidden=!!c?.adult
+ $('hide').textContent=c?.adult?'Delete Channel':'Hide channel'
  $('creator').hidden=!creatorID(c)
  $('unsubscribe').hidden=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch
  $('unsubscribe').disabled=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
@@ -2351,6 +2357,7 @@ $('hide').onclick=()=>{
  if(index<0)return
  const c=channels[index]
  if(submitting)return
+ if(c.adult){removeAdult(c);$('notice').textContent='Channel deleted.';return}
  if(isMix(c)){
    setDialChannel(c,false)
    dialSettings()
@@ -2441,6 +2448,14 @@ function pausePad(){
  if(!active)selectChannel(index)
  else if(ready){if(player.getPlayerState()===1)player.pauseVideo();else player.playVideo()}
 }
+function padItemVisible(item){
+ if(item.disabled||!item.getClientRects().length)return false
+ for(let node=item;node;node=node.parentElement){
+   if(node.hidden)return false
+   if(node.tagName==='DETAILS'&&!node.open&&!node.querySelector('summary')?.contains(item))return false
+ }
+ return true
+}
 function padAction(k){
  if(tvOpen||xboxOpen)return
  padUsing=true
@@ -2466,7 +2481,7 @@ function padAction(k){
  if(modal===$('laterBox')&&importingLater)return
  if((modal===$('ipSettings')||modal===$('twSettings')||modal===$('laterBox'))&&(k==='back'||k==='account')){modal.close();return}
  if(k==='back'||k==='account'){modal.close();padMark($('accountButton'));return}
- const items=Array.from(modal.querySelectorAll('button,summary,input,a,textarea')).filter(x=>!x.disabled&&x.getClientRects().length)
+ const items=Array.from(modal.querySelectorAll('button,summary,input,a,textarea')).filter(padItemVisible)
  let pos=items.indexOf(padFocus)
  if(k==='select'&&pos>=0){padFocus.focus();padFocus.click();if(!modal.open&&!$('laterBox').open&&!$('settings').open)padHome();return}
  if(['up','down','left','right','pageUp','pageDown','select'].includes(k))padMark(items[pos<0?0:(pos+step+items.length)%items.length])
@@ -2480,7 +2495,7 @@ function padAction(k){
  if(k==='wide'||(wide&&k==='back')){toggleCinema();return}
  if(!wide&&(k==='previous'||k==='next')){stepCategory(k==='previous'?-1:1);return}
  if(k==='previous'||k==='next'||(wide&&['up','down','left','right'].includes(k))){padChannel(k==='previous'||k==='up'||k==='left'?-1:1);return}
- if(k==='restart'||k==='live'){$(k).click();return}
+ if(k==='restart'||k==='live'){if(!$(k).hidden)$(k).click();return}
  if(k==='pause'||(wide&&k==='select')){pausePad();return}
  if(wide)return
  if(k==='back'){
@@ -3035,8 +3050,8 @@ function openPage(){
  $('screen').replaceChildren()
  pageOpen=true
  if(shown.adult){
-   $('cc').disabled=true;$('playToggle').textContent='Close player'
-   $('notice').textContent='Use player controls for playback. Check site access in Settings if necessary.'
+   $('cc').disabled=true
+   $('notice').textContent=''
    layoutPage({adultKey:shown.id.slice(3),length:shown.len,seconds:replay?0:Math.max(0,Math.floor(sec()-shown.start))})
    return
  }
