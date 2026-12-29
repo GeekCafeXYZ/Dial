@@ -1,0 +1,175 @@
+import Cocoa
+import WebKit
+
+// The guide receives stream metadata only. Device and OAuth tokens stay native.
+@MainActor final class Twitch: NSObject, WKScriptMessageHandlerWithReply {
+    typealias JSON = [String:Any]
+    private let vaultKey = "twitch.device.v1"
+    private let scopes = "user:read:follows user:read:subscriptions"
+    private let auth = "https://id.twitch.tv/oauth2/"
+    private let api = "https://api.twitch.tv/helix/"
+    private var pending: (client:String,code:String,until:Date)?
+    private var busy = false
+    private var photos = [String:(url:String,expires:Date)]()
+    private var session:URLSession
+    init(session:URLSession = .shared){self.session=session}
+    private struct Login:Codable {
+        var client:String, access:String, refresh:String
+    }
+    private func login() async throws -> Login? {
+        guard let data=try await Vault.get(vaultKey) else{return nil}
+        return try JSONDecoder().decode(Login.self,from:data)
+    }
+    private func save(_ response:JSON,client:String) async throws -> Login {
+        guard let a=response["access_token"] as? String,let r=response["refresh_token"] as? String,!a.isEmpty,!r.isEmpty else{throw Problem("Reconnect Twitch to continue.")}
+        let tokens=Login(client:client,access:a,refresh:r)
+        try await Vault.put(vaultKey,JSONEncoder().encode(tokens))
+        return tokens
+    }
+    private struct HTTP:Error {let code:Int;let stage:String;let message:String}
+    private func request(_ url:String,_ params:[String:String]=[:],_ token:Login?=nil,post:Bool=false,logins:[String]=[]) async throws -> JSON {
+        let loginKey=url==api+"users" ? "login" : "user_login"
+        let form=([encoded(params)]+logins.map{encoded([loginKey:$0])}).filter{!$0.isEmpty}.joined(separator:"&")
+        var req=URLRequest(url:URL(string:url+(post || form.isEmpty ? "" : "?"+form))!,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:18)
+        if post {
+            req.httpMethod="POST";req.httpBody=Data(form.utf8)
+            req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+        }
+        if let t=token {
+            req.setValue("Bearer "+t.access,forHTTPHeaderField:"Authorization")
+            req.setValue(t.client,forHTTPHeaderField:"Client-Id")
+        }
+        let (data,resp)=try await session.data(for:req)
+        let status=(resp as? HTTPURLResponse)?.statusCode ?? 0
+        let obj=(try? JSONSerialization.jsonObject(with:data)) as? JSON
+        guard status==200 else {throw HTTP(code:status,stage:URL(string:url)!.lastPathComponent,message:obj?["message"] as? String ?? "")}
+        guard let obj else {throw Problem("Unexpected Twitch response. Try again.")}
+        return obj
+    }
+    private func validate(_ token:Login) async throws -> JSON {
+        let info=try await request(auth+"validate",[:],token)
+        let granted=info["scopes"] as? [String] ?? []
+        guard info["client_id"] as? String == token.client,scopes.split(separator:" ").allSatisfy({granted.contains(String($0))}) else{throw Problem("Reconnect Twitch and approve both read permissions.")}
+        return info
+    }
+    private func live(_ input:JSON) async throws -> JSON {
+        guard var token=try await login() else{throw Problem("Connect your Twitch account.")}
+        var info:JSON
+        do {info=try await validate(token)}
+        catch let e as HTTP where e.code==401 {
+            let response=try await request(auth+"token",["client_id":token.client,"grant_type":"refresh_token","refresh_token":token.refresh],post:true)
+            token=try await save(response,client:token.client)
+            info=try await validate(token)
+        }
+        guard let id=info["user_id"] as? String else{throw Problem("Reconnect Twitch.")}
+        let paid=input["paid"] as? Bool == true
+        let names=Set((input["extra"] as? String ?? "").lowercased().split(whereSeparator:{$0.isWhitespace || $0==","}).map{String($0).trimmingCharacters(in:CharacterSet(charactersIn:"@"))})
+        guard names.count<=20,names.allSatisfy({$0.range(of:"^[a-z0-9_]{1,25}$",options:.regularExpression) != nil}) else{throw Problem("Enter up to 20 Twitch usernames separated by commas.")}
+        var results=[JSON](),seen=Set<String>()
+        func append(_ page:JSON,check:Bool) async throws {
+            guard let streams=page["data"] as? [JSON] else{throw Problem("Missing Twitch stream list.")}
+            for item in streams {
+                guard item["type"] as? String=="live",let uid=item["user_id"] as? String,
+                      let name=item["user_login"] as? String,name.range(of:"^[a-zA-Z0-9_]{1,25}$",options:.regularExpression) != nil,
+                      let stream=item["id"] as? String,seen.insert(uid).inserted else{continue}
+                if check {
+                    do { _=try await request(api+"subscriptions/user",["user_id":id,"broadcaster_id":uid],token) }
+                    catch let e as HTTP where e.code==404 {continue}
+                }
+                results.append(["login":name,"name":item["user_name"] as? String ?? name,"title":item["title"] as? String ?? name,"game":item["game_name"] as? String ?? "","started":item["started_at"] as? String ?? "","id":stream])
+                if results.count>=97 {break}
+            }
+        }
+        var params=["user_id":id,"first":"100"],cursors=Set<String>()
+        repeat {
+            let page:JSON
+            do {page=try await request(api+"streams/followed",params,token)}
+            catch let error as HTTP where error.code==400 && params["after"] != nil {break}
+            try await append(page,check:paid)
+            guard results.count<97,(page["data"] as? [JSON])?.isEmpty==false,let next=(page["pagination"] as? JSON)?["cursor"] as? String,!next.isEmpty,cursors.insert(next).inserted else{break}
+            params["after"]=next
+        } while true
+        // Twitch checks paid status by broadcaster. Include gifted or paid subs outside follows.
+        var warning=""
+        if !names.isEmpty && results.count<97 {
+            do {
+                let page=try await request(api+"streams",[:],token,logins:names.sorted())
+                try await append(page,check:true)
+            } catch let error as HTTP where error.code==400 {
+                warning=" · Check additional Twitch usernames"
+            }
+        }
+        // The live list is capped at 97, within the 100-login limit of Get Users.
+        let namesOnAir=results.compactMap{($0["login"] as? String)?.lowercased()}
+        let missing=namesOnAir.filter{(photos[$0]?.expires ?? .distantPast) <= Date()}
+        if !missing.isEmpty,
+           let profiles=try? await request(api+"users",[:],token,logins:missing),
+           let users=profiles["data"] as? [JSON] {
+            for user in users {
+                guard let login=user["login"] as? String,let image=user["profile_image_url"] as? String,
+                      let url=URL(string:image),url.scheme=="https",url.host != nil else{continue}
+                photos[login.lowercased()]=(image,Date().addingTimeInterval(3600))
+            }
+        }
+        for i in results.indices {
+            if let name=results[i]["login"] as? String,let photo=photos[name.lowercased()] {
+                results[i]["icon"]=photo.url
+            }
+        }
+        UserDefaults.standard.set(paid,forKey:"twitchPaid")
+        UserDefaults.standard.set(names.sorted().joined(separator:", "),forKey:"twitchExtra")
+        return ["streams":results,"warning":warning,"name":info["login"] as? String ?? "Twitch"]
+    }
+    func handle(_ input:JSON) async throws -> JSON {
+        guard !busy else{throw Problem("Twitch is busy. Please retry.")}
+        busy=true;defer{busy=false}
+        let defaults=UserDefaults.standard
+        do {
+            switch input["op"] as? String {
+            case "status":
+                let t=try await login()
+                return ["connected":t != nil,"client":t?.client ?? defaults.string(forKey:"twitchClient") ?? "","paid":defaults.bool(forKey:"twitchPaid"),"extra":defaults.string(forKey:"twitchExtra") ?? ""]
+            case "start":
+                guard let client=input["client"] as? String,client.range(of:"^[a-zA-Z0-9]{10,64}$",options:.regularExpression) != nil else{throw Problem("Enter your public Twitch Client ID.")}
+                let obj=try await request(auth+"device",["client_id":client,"scopes":scopes],post:true)
+                guard let code=obj["device_code"] as? String,let display=obj["user_code"] as? String,let seconds=obj["expires_in"] as? Int else{throw Problem("Could not start Twitch sign-in.")}
+                pending=(client,code,Date().addingTimeInterval(Double(seconds)))
+                defaults.set(client,forKey:"twitchClient")
+                return ["code":display,"interval":max(5,obj["interval"] as? Int ?? 5)]
+            case "poll":
+                guard let p=pending,p.until>Date() else{throw Problem("Twitch code expired. Connect again.")}
+                do {
+                    let response=try await request(auth+"token",["client_id":p.client,"device_code":p.code,"scopes":scopes,"grant_type":"urn:ietf:params:oauth:grant-type:device_code"],post:true)
+                    _=try await save(response,client:p.client)
+                    pending=nil
+                    return ["connected":true]
+                } catch let e as HTTP where e.message=="authorization_pending" || e.message=="slow_down" {
+                    return ["slow":e.message=="slow_down"]
+                }
+            case "live":return try await live(input)
+            case "cancel":
+                pending=nil
+                return [:]
+            case "disconnect":
+                try await Vault.put(vaultKey,nil);pending=nil;photos.removeAll()
+                defaults.removeObject(forKey:"twitchExtra");defaults.removeObject(forKey:"twitchPaid")
+                return [:]
+            default:throw Problem("Unknown Twitch action.")
+            }
+        } catch let e as HTTP {
+            if input["op"] as? String=="live",e.stage=="token",[400,401,403].contains(e.code) {
+                return ["reconnect":true]
+            }
+            if e.code==429 {throw Problem("Twitch rate limit reached. Try again later.")}
+            if e.code==401 || e.code==403 {throw Problem("Twitch authorization failed. Check the public Client ID or reconnect.")}
+            if e.message.lowercased().contains("invalid refresh token") {
+                throw Problem("Twitch sign-in expired. Disconnect and connect Twitch again.")
+            }
+            throw Problem("Twitch \(e.stage) returned HTTP \(e.code). Check your public Client ID or reconnect.")
+        }
+    }
+    func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
+        guard message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host=="ca.dforward.dial",let input=message.body as? JSON else{replyHandler(nil,"Unexpected source");return}
+        Task {do{replyHandler(try await handle(input),nil)}catch{replyHandler(nil,error.localizedDescription)}}
+    }
+}

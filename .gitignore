@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+*.app/
+*.zip
+*.pem
+*.key
+*.p12
+.env*
+DesktopClient.json
+*client_secret*.json
+*.mobileprovision

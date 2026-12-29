@@ -1,0 +1,141 @@
+Dial 0.9.39 • Apple silicon Mac
+
+Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
+
+ONE-TIME DEVELOPER SETUP
+1. Create a project called Dial at https://console.cloud.google.com/projectcreate and select it in the project selector.
+2. Enable YouTube Data API v3 at https://console.cloud.google.com/apis/library/youtube.googleapis.com
+3. Open https://console.cloud.google.com/auth/overview and choose Get started if prompted. Set the app name to Dial, enter your support and contact email, and choose External for a personal Google account.
+4. Under Audience, keep Testing and add your Google account and any testers under Test users. Under Data Access, choose Add or remove scopes, select https://www.googleapis.com/auth/youtube.readonly and save.
+5. Open https://console.cloud.google.com/auth/clients and choose Create client → Desktop app. Name it Dial Mac, create it and download the JSON immediately. Keep the file private. Do not send your credentials in chat.
+6. In Dial, click Settings → First-time developer setup → Choose Google client JSON. Select that file. This stores the configuration for your Mac user in Keychain.
+7. Click Sign in with Google in the panel. Select the account that owns your subscriptions and approve read-only YouTube access in your default browser. Return to Dial. The app automatically fetches your subscriptions, including private ones, and creates the guide. The login is for the guide, separate from the embedded YouTube player.
+
+USING DIAL
+Dial remembers the grant using the Mac Keychain and automatically syncs on launch. Testing grants normally expire after seven days. Sign in again when prompted. Settings → Sync now checks for new subscriptions and videos. If you are watching something, choose My guide after sync to switch to the updated lineup. Sign out clears the saved guide and local login. To revoke the Google grant visit https://myaccount.google.com/connections
+
+Click a channel to tune in, Restart to play from the beginning or Go live to rejoin the schedule. Dial schedules up to 30 recent eligible regular videos per channel. When no embeddable videos are available, Dial can use the YouTube watch page for regular uploads. Importing many channels can take time and consumes your project's API quota. Playback can be affected by ads, buffering and regional restrictions.
+
+DISTRIBUTION
+The file picker configures one Mac user. For a developer-configured build, place the installed desktop client JSON at Source/DesktopClient.json before running bash build.sh in Source. The file will be embedded and readable in the resulting application. Only use a desktop client designed for installed apps. Never include user tokens or web server credentials. For a public release, prepare Google verification, privacy disclosures and Apple signing/notarization. This archive contains no credentials.
+
+TESTS (from Source with Apple command line tools)
+swift Tests.swift
+swiftc Account.swift AccountTests.swift -o /tmp/DialAccountTests && /tmp/DialAccountTests
+
+GAMEPAD
+Dial accepts macOS Game Controller input when its window is active. Check for your controller name beside My subscriptions. The white outline shows where Select will act. Depending on your controller and macOS button mapping, face buttons may follow position rather than the printed label.
+D-pad or left stick — move between channels, shows and controls. Hold to repeat.
+A — preview the selected channel in the guide. Press A again on that channel for video only. In video-only mode, A toggles playback.
+B — close the panel, return to the fullscreen guide or return to the current channel and time.
+X / Y — restart / go live.
+L / R — cycle guide categories. While watching fullscreen, switch channels within the selected category.
+ZL / ZR — jump a page in the guide.
+Menu (+) — toggle between video and guide. Options (−) — account panel.
+Right stick click — play or pause.
+Use your keyboard for text entry and the browser for Google sign-in.
+Run gamepad repeat checks in Source with swiftc Gamepad.swift PadTests.swift -o /tmp/DialPadTests && /tmp/DialPadTests
+YouTube playback controls are hidden in this build. Use Play or Pause above the video, or press the right stick. YouTube may still display branding and video information.
+Dial opens fullscreen. Select a channel to preview, then select it again to hide Dial controls. B, Escape or Menu (+) restores the fullscreen guide. Menu (+) reopens the current video. YouTube may briefly display its own overlays.
+
+GUIDE CONTROLS
+Press A once to preview, then A on the same channel to watch without the guide. Press B to return. Press left on a channel name to reach the action buttons.
+CC Auto starts with YouTube’s preference. Click CC or press the left stick (L3) to toggle subtitles. Dial saves the choice on this Mac. Availability and live switching depend on the embedded player and its caption tracks.
+Hide channel affects only this Mac. To restore, open Settings, expand Hidden channels and choose Show.
+IN-APP UNSUBSCRIBE
+Open Settings → In-app unsubscribe → Enable with Google. Choose the same YouTube account in your browser. Setup changes no subscriptions. The separate youtube.force-ssl permission grants broader YouTube management capabilities than unsubscribe alone. Dial uses this permission only for verification and unsubscribing. It keeps the refresh token in macOS Keychain until you forget it or sign out. Google can expire or revoke the grant, particularly during testing. If Google blocks this scope, add https://www.googleapis.com/auth/youtube.force-ssl in Google Auth Platform → Data Access for your project.
+
+Once enabled, select Unsubscribe. Dial checks the subscription under both grants and shows a native confirmation with the channel name. Cancel is selected by default. Use the D-pad to switch choices, A to confirm or B to cancel. Only a confirmed YouTube success removes the channel locally. Forget permission on this Mac clears local access. For Google-side revocation visit https://myaccount.google.com/connections.
+
+Offline tests in Source use mocked responses and in-memory credentials:
+swiftc -D MOCK_MANAGEMENT Account.swift ManagementTests.swift -o /tmp/DialManagementTests && /tmp/DialManagementTests
+
+
+SHORTS FILTER
+Dial uses each channel’s regular Videos playlist where available. Older cached entries and fallback uploads that cannot be classified are eligible only if longer than 180 seconds. A sync can restore shorter standard videos from a regular playlist. If the first page of regular uploads has no playable videos, Dial checks up to 200 uploads. Channels with regular uploads but no playable items stay in the guide with a link to YouTube. Channel surfing skips these rows. The regular playlist ID convention is unofficial and may change.
+
+CHANNEL CATEGORIES
+Dial starts on All Channels. In the guide, L and R cycle through populated categories and wrap around. You can also click a category or the arrows beside the category strip. B clears a search first, then returns to All Channels. Browsing categories leaves the current preview playing. Select a row to tune, then select it again for video-only playback. B returns to the same category.
+
+Category filters apply to whole channels. The schedule stays the same across categories. Dial groups channels by the most common YouTube video category among recent regular uploads. A secondary category appears if at least 30% of the videos and at least two uploads match. Before the first updated sync, Dial estimates categories from channel names and titles. Hidden channels and channels without regular videos do not appear.
+
+WATCH LATER · CHANNEL 01
+Choose Settings → Manage Watch Later or select empty channel 01. YouTube does not provide the contents of Watch Later through its Data API. Use Open Watch Later on YouTube to see the current list in your browser. To schedule a local copy, sign into Dial and paste the individual video links in order or choose the Watch Later playlist CSV from your YouTube export. A playlist address alone does not provide video IDs. Import again to replace the copy. Signing out of Dial clears it.
+
+Dial checks video IDs with YouTube and schedules eligible videos in the supplied order, looping like a TV station. Repeated IDs, unavailable videos, non-embeddable items, and videos of three minutes or less are skipped. Channel 01 appears under All Channels. Regular channel numbering starts at 100. Guide sync does not change the imported list. The two-press preview and fullscreen controls work on populated Channel 01.
+
+LIVE STREAMS · CHANNELS 05–99
+While signed in, Dial checks subscribed creators for current broadcasts. Only streams YouTube reports as live and embeddable appear. Watch Later stays at 01. The regular schedule starts at 100 and remains separate. Empty slots are skipped. Up to 95 creators can appear, with one stream per creator. Each keeps its assigned slot during that broadcast for the session.
+
+Use Live now in the category strip for live broadcasts only. Press A to preview, then A again for video only. Go live reloads the broadcast at its live edge. Restart is disabled for broadcasts. When a broadcast ends, Dial removes it and returns viewers to the guide. Hiding or unsubscribing affects the creator's live and regular listings.
+
+Dial uses saved subscriptions independently of subscription sync. A successful automatic full guide sync is reused for 24 hours. Settings → Sync now forces a fresh sync. Live discovery runs about every 2 hours and 6 minutes for 384 subscriptions. The interval increases for larger lineups. Click Check live or the live count to scan sooner. A manual check always starts a new scan when idle, even after a guide quota error. Dial checks known live IDs first and saves new discoveries in batches. Recent live rows are saved locally and revalidated on startup. When YouTube reports a daily quota limit, cached rows show the last check time. Dial automatically retries live discovery after midnight Pacific when open. Sign out clears the live cache. Each full scan uses YouTube API quota. Dial checks the 12 most recent entries in each subscribed creator’s live playlist and verifies status via video details. This playlist convention is unofficial. Older continuous streams and unannounced broadcasts between scans may be missed. Known live and imminent broadcasts are rechecked every two minutes while Dial runs.
+
+Orange channels • Dial 0.9.18
+When all checked regular uploads have embedding disabled, Dial schedules up to 30 videos using YouTube’s watch page. Select once to play in the guide and again for fullscreen, just like regular channels. Use B or Escape to return to a player-sized preview in the guide, then select the channel again to expand the preview. Use the Window menu to toggle macOS fullscreen deliberately.
+YouTube controls captions, playback, ads and sign-in in this temporary web view. YouTube may require interaction. Go live requests the current schedule offset. Restart requests the beginning. The schedule continues during ads and pauses. After Restart, YouTube controls what happens when playback ends.
+
+
+XBOX REMOTE PLAY · CHANNEL 02
+Select the green Xbox Remote Play row under All Channels or Gaming, or press Command-2. Dial opens https://www.xbox.com/remoteplay in a separate web view and stops YouTube playback. Enable Remote features on your Xbox. Sign in on the Microsoft page using your console account. Dial uses persistent website storage and does not read your password. Microsoft may require sign-in again.
+Dial attempts to activate a single matching connection button on Xbox's console page. If multiple consoles appear, choose yours. When Dial can identify the name from the selected console card it remembers the name locally. Xbox → Forget Preferred Console clears the choice. Microsoft controls the page and may change the interface or require a manual connection. No automated sign-in or confirmation of permission prompts.
+Press Esc or hold View and Menu together for 1.2 seconds to return to the guide. The Xbox menu also provides Return to Guide. B stays available for gameplay. Xbox use is independent of the YouTube API quota.
+
+0.9.11 • Microsoft sign-in
+Xbox and Microsoft authentication use a single Dial window. Login pages share the Xbox browser session. If sign-in lands on the Xbox homepage, Dial attempts to return to Remote Play once. Xbox → Retry Remote Play opens Remote Play again without clearing the Xbox session. Esc and View + Menu close the Xbox session view and return to Dial. Microsoft controls authentication and may require a fresh sign-in.
+
+
+Live search during quota errors
+When standard live discovery reaches the YouTube Data API quota, Dial tries YouTube's separate search.list allowance. Dial requests live, embeddable videos from exact subscribed channel IDs. It prioritizes recent broadcasters and likely live creators. The first pass checks up to 24 creators, then smaller groups as the remaining allowance permits. Search cannot cover every subscription each day. The time shown on a search result is its check time.
+To prioritize a channel, type its name in Find a channel and click the live button beside Find a channel. Dial checks up to five matching creators. Search reserves the last ten of its 100 daily calls for filtered checks. Actual availability depends on the project quota shared with other users. Normal discovery returns after the daily reset.
+
+YouTube on TV
+Select YouTube at the top right next to Settings to open YouTube’s television interface fullscreen in Dial. The TV app uses a separate sign-in from the guide. Follow the on-screen prompts for your account. Use the D-pad or left stick to move, A to select, B for YouTube Back, and Menu or Escape to return to the Dial guide. The Window menu also includes Return from YouTube. Opening YouTube stops the guide’s current video. Dial keeps the guide selection and filter.
+
+0.9.14 • YouTube on TV uses the Tizen 10.0 browser profile. Playback still uses macOS WebKit. The YouTube sign-in store is unchanged.
+
+0.9.15 • Tune to a subscription or Watch Later to save it on this Mac. Dial starts at the current guide time. Xbox and live streams leave that choice intact. Switching apps keeps connected Xbox media active while Dial stays open. Sleep and disconnection can interrupt playback.
+
+0.9.16 • Orange channels fit the YouTube watch player to the guide preview and expanded view, retaining player controls and the original video aspect ratio.
+
+0.9.17 • Glass styling for the guide, playback controls, and settings. Supports Reduce Motion and Reduce Transparency. Fullscreen video stays edge to edge.
+
+TWITCH LIVE CHANNELS • 0.9.20
+1. Open Settings → Manage Twitch. Register a public client once at https://dev.twitch.tv/console/apps using a unique name and http://localhost for the redirect URL. Copy the Client ID under Manage. Never enter a secret.
+2. Enter the public ID in Dial, choose Connect Twitch, and open https://www.twitch.tv/activate to enter the displayed code and approve access to follows and subscriptions. Keep the code private. Return to Dial.
+3. Live follows appear in purple under All Channels, Live now and Twitch. For subscriptions only, enable the paid filter. Add up to 20 additional usernames for subscriptions to channels you do not follow. Choose Apply and refresh. Twitch checks subscription status per broadcaster.
+4. The live guide shares 95 slots across both services. Twitch updates every two minutes and on manual live checks. A previews, A again expands, B returns. Use the Twitch player's own controls for audio and captions. Authorization for the guide does not sign you into the Twitch player.
+5. Tokens are stored in macOS Keychain. Disconnect removes the local login. To revoke access at Twitch visit https://www.twitch.tv/settings/connections.
+
+Simulated Twitch checks from Source
+swiftc -D MOCK_MANAGEMENT Account.swift Twitch.swift TwitchTests.swift -o /tmp/DialTwitchTests && /tmp/DialTwitchTests
+
+0.9.22 • Xbox loading screen, controller label alignment, dark Sync text, and Twitch creator profile images.
+
+0.9.23 • Clipped the preview artwork to its rounded edges and separated the timetable from the scrolling channel rows.
+
+0.9.24 • YouTube on TV fills the Dial window independently of the guide. The TV browser profile now includes an explicit Chrome version for site compatibility. The rendering engine remains macOS WebKit. Your existing TV sign-in store is retained.
+
+0.9.25 • Settings → Guide size. Auto enlarges the guide on external displays, including 1080p, 1440p and 4K TVs. Compact shows more channels. Large uses the TV layout on any display. Extra large increases text and controls further when space allows. The selection is saved on this Mac. Xbox and YouTube TV keep their own layouts.
+
+0.9.26 • Guide search, live count and time navigation are in the top-right header.
+
+0.9.27 • Type a channel number on the keyboard or keypad. Press Return to tune immediately or pause for 1.1 seconds. Backspace edits the number. Escape cancels pending entry. Guide tuning stays in the preview, and fullscreen tuning stays fullscreen. Channel 02 opens Xbox Remote Play. Search and settings fields keep normal text entry.
+
+Dial Recents · CHANNEL 03
+Watch a continuous loop of the past seven days of videos in your subscription guide, ordered newest first. Hidden creators, live streams and Watch Later are excluded. Older saved guides need YouTube access to fill in missing release dates.
+
+Dial News · CHANNEL 04
+Recent videos from visible subscriptions in YouTube’s News & Politics category or tagged “news” appear here and under News. The schedule loops through the last seven days of uploads in descending publication order. Older guides acquire explicit tags on the next sync.
+
+STINGRAY MUSIC · 3000 ONWARDS
+Use All Channels or Music, search for Stingray, or type a four-digit channel number. Press A to play, then A again for fullscreen. Pause and Go live use the native HLS player. Live streams have no scheduled end or restart. Availability depends on the provider and region.
+Dial includes a fallback copy of the channel directory and checks the source at launch. Only selecting a station starts its stream. Source: iptv-org/iptv, streams/ca_stingray.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/refs/heads/master/streams/ca_stingray.m3u
+Settings → Stingray Music turns the entire station group on or off. Dial remembers the switch and preserves individually hidden stations.
+Settings → Twitch controls live Twitch channels without signing out. Use Manage Twitch for account settings and filters.
+
+0.9.38 • Startup and Keychain
+Quit older copies before opening this version. On first use, Dial combines the Google desktop client, YouTube read-only refresh token and Twitch session in one local Keychain item. Existing items can still require individual approval during the transition. Each original is retired after its replacement is verified. Older builds cannot read the new format. Subscription management remains separate. No password is stored by Dial.
+
+For repeat local builds, provide the same valid signing identity with DIAL_SIGN_IDENTITY when running bash build.sh. The default is ad hoc, so changed builds may still require Keychain approval. Use security find-identity -v -p codesigning to list available signing identities.

@@ -1,0 +1,743 @@
+import JavaScriptCore
+import Foundation
+let source = try! String(contentsOfFile:"guide.html",encoding:.utf8).components(separatedBy:"<script>")[1].components(separatedBy:"</script>")[0]
+let js=JSContext()!
+js.exceptionHandler={_,e in print(e!.toString()!,e!.forProperty("stack")!.toString()!);exit(1)}
+js.evaluateScript("""
+let cinema=false,viewEvents=[];let nodes={},node=()=>({classList:{add(){},remove(){}},scrollIntoView(){},closest(){return null},querySelector:()=>null,children:[],querySelectorAll(){return []},append(){},style:{},replaceChildren(){},focus(){},showModal(){this.open=true},close(){this.open=false},value:''})
+let document={body:{classList:{add(){},remove(){},toggle:(name,on)=>{cinema=on},contains:()=>cinema}},getElementById:id=>nodes[id]??(nodes[id]=node()),createElement:node,querySelectorAll:()=>[]}
+let window={webkit:{messageHandlers:{lineup:{postMessage(){}}}}},setInterval=()=>{}
+""" + "\n"+source+"\n"+#"""
+function assert(v){if(!v)throw Error('failed test '+new Error().stack+' '+cinema+' '+viewEvents)}
+for(let c of channels)for(let t=1798000000;t<1798100000;t+=37){
+ let v=at(c,t)
+ assert(v.start<=t&&t<v.end&&at(c,v.end).start===v.end&&at(c,v.end-1).id===v.id)
+}
+assert(duration('PT1H2M3S')===3723&&duration('PT23S')===23&&duration('PT0S')===0)
+assert(csv('Channel Id,Url,Title\r\nUCabcdefghijklmnopqrstuv,url,"One, two"')[0].name==='One, two')
+let clock=shown.start+60;Date.now=()=>clock*1000
+{
+ const v={id:'dateExample',snippet:{title:'Recent',publishedAt:new Date((clock-604799)*1000).toISOString()}}
+ for(const kind of [null,'page']){
+ const c={id:'test',videos:[JSON.parse(JSON.stringify(videoRecord(v,900,kind)))]}
+ const program=at(c,clock)
+ assert(program.page===(kind==='page')&&program.published===clock-604799)
+ let badge
+ const slot={program,title:'Recent',firstElementChild:{prepend:b=>badge=b}}
+ markRelease(slot,clock)
+ assert(badge.textContent==='NEW'&&slot.title==='NEW · Recent'&&badgeChange===clock+1)
+ assert(!isNewRelease(program.published,clock+1))
+ }
+ assert(isNewRelease(clock,clock)&&!isNewRelease(clock+1,clock)&&!isNewRelease(undefined,clock))
+ assert(videoRecord({id:'unknown',snippet:{}},240).length===4)
+}
+let last
+ready=true;player={loadVideoById:v=>last=v,getCurrentTime:()=>20}
+tune(0);assert(last.startSeconds===60)
+$('restart').onclick();assert(last.startSeconds===0&&replay)
+clock=shown.end+39;tick();assert(replay&&last.startSeconds===0)
+$('live').onclick();assert(!replay&&last.startSeconds===39)
+clock=shown.end;tick();assert(shown.start===clock&&last.startSeconds===0&&last.videoId===shown.id)
+tune(1);assert(last.videoId===at(channels[1],clock).id)
+"""#)
+print("PASS schedule, CSV, durations, tune, restart, live, rollover, switch")
+js.evaluateScript(#"""
+let passed=false,stored=null,calls=0
+window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('['))stored=JSON.parse(s)}
+window.webkit.messageHandlers.account={postMessage:async m=>{
+ if(m.op==='status')return true
+ if(m.op==='logout')return true
+ if(m.op!=='api')throw Error('bad op')
+ const p=m.params
+ switch(m.route){
+ case 'subscriptions':
+ assert(p.mine==='true');calls++
+ return JSON.stringify({items:[{snippet:{title:'Name',resourceId:{channelId:p.pageToken?'two':'one'}}}],nextPageToken:p.pageToken?undefined:'next'})
+ case 'channels':return JSON.stringify({items:p.id.split(',').map(id=>({id,snippet:{title:id},contentDetails:{relatedPlaylists:{uploads:id}}}))})
+ case 'playlistItems':return JSON.stringify({items:[{contentDetails:{videoId:'abcdefghijk'}}]})
+ case 'videos':return JSON.stringify({items:[{id:'abcdefghijk',snippet:{title:'show',liveBroadcastContent:'none'},status:{embeddable:true},contentDetails:{duration:'PT10M'}}]})
+ }
+}}
+$('file').files=[]
+active=false
+connect('startup').then(async()=>{
+ assert(signed&&calls===2&&stored.length===2&&saved[1].videos[0][2]===600)
+ window.webkit.messageHandlers.account.postMessage=async m=>{if(m.op==='api')throw Error('expired');return false}
+ active=true
+ await sync(false,true)
+ assert(!signed&&saved.length===2)
+ await connect('logout')
+ assert(!signed&&!saved.length&&channels===samples)
+ passed=true
+}).catch(e=>{passed=e.message+e.stack})
+"""#)
+let result=js.evaluateScript("passed")!.toString()!
+print(result)
+precondition(result=="true")
+print("PASS mocked login status, pagination, automatic startup sync, expired access and logout")
+js.evaluateScript(#"""
+let config,runState=1
+window.YT={Player:function(id,opts){
+ config=opts
+ this.loadVideoById=()=>{}
+ this.getPlayerState=()=>runState
+ this.pauseVideo=()=>{runState=2;opts.events.onStateChange({data:2})}
+ this.playVideo=()=>{runState=1;opts.events.onStateChange({data:1})}
+}}
+let YT=window.YT
+preview();setCinema(false);tune(0)
+assert(config.playerVars.controls===0)
+config.events.onReady()
+config.events.onStateChange({data:1})
+assert($('playToggle').textContent.includes('Pause'))
+pausePad();assert(runState===2&&$('playToggle').textContent.includes('Play'))
+pausePad();assert(runState===1)
+tune(1);assert(config.playerVars.controls===0)
+"""#)
+print("PASS hidden player controls, play and pause, channel change")
+js.evaluateScript(#"""
+let originalPlayer=player
+window.webkit.messageHandlers.lineup.postMessage=m=>viewEvents.push(m)
+$('grid').getBoundingClientRect=()=>({top:0})
+assert(!cinema)
+watch(1)
+assert(cinema&&player===originalPlayer&&viewEvents.at(-1)==='watching')
+padAction('back')
+assert(!cinema&&viewEvents.at(-1)==='guide'&&player===originalPlayer)
+padAction('wide');assert(cinema)
+padAction('next');assert(cinema&&index===2)
+padAction('wide');assert(!cinema)
+clock=shown.end;tick();assert(!cinema)
+$('restart').onclick();assert(!cinema&&replay)
+config.events.onError({data:101});assert(!cinema)
+"""#)
+print("PASS watch, controller back, resume, channel change, guide during rollover and error recovery")
+js.evaluateScript(#"""
+let loads=0
+player.loadVideoById=()=>loads++
+selectChannel(0);assert(index===0&&!cinema&&loads===1)
+selectChannel(0);assert(cinema&&loads===1)
+padAction('back');selectChannel(2);assert(!cinema&&index===2)
+let loaded=false
+player.getOptions=()=>loaded?['captions']:[]
+player.loadModule=()=>loaded=true
+player.unloadModule=()=>loaded=false
+$('cc').click=$('cc').onclick
+padAction('captions');assert(loaded&&cc)
+padAction('captions');assert(!loaded&&!cc)
+$('hide').onclick();assert(index===3&&!visible(channels[2]))
+padChannel(-1);assert(index===1&&!cinema)
+hiddenIds.clear()
+signed=true;restore(samples.map(c=>({...c})))
+let deletes=0,complete=false,requests=[],granted=false
+window.webkit.messageHandlers.account.postMessage=async m=>{
+ requests.push(m.op)
+ if(m.op==='managementStatus')return granted
+ if(m.op==='enableManagement'){granted=true;return true}
+ if(m.op==='disableManagement'){granted=false;return true}
+ assert(m.op==='unsubscribe'&&m.channel==='0')
+ deletes++
+ return deletes===2
+}
+async function testManagement(){
+ await $('unsubscribe').onclick()
+ assert(!requests.length&&!deletes)
+ await $('permissionButton').onclick()
+ assert(enabled&&deletes===0)
+ await $('unsubscribe').onclick()
+ assert(deletes===1&&saved.length===4&&channels.length===4)
+ await $('unsubscribe').onclick()
+ assert(deletes===2&&saved.length===3&&channels.length===3&&!channels.some(c=>c.id==='0'))
+ assert(requests.filter(op=>op==='enableManagement').length===1)
+ await $('permissionButton').onclick()
+ assert(!enabled)
+ complete=true
+}
+testManagement().catch(e=>{complete=e.message})
+"""#)
+precondition(js.evaluateScript("complete===true")!.toBool())
+print("PASS two-step selection without reloading, CC, hide, channel skip, cancel and simulated unsubscribe")
+js.evaluateScript(#"""
+let checksDone=false
+async function checkShorts(){
+ const id='UCabcdefghijklmnopqrstuv',regular='UULFabcdefghijklmnopqrstuv'
+ const c={id,name:'Mixed',videos:[['short','Clip',45],['limit','Vertical',180],['long','Episode',181]]}
+ const original=JSON.stringify(c)
+ restore([c,{id:'only',name:'Shorts only',videos:[['clip','Tiny',10]]}])
+ assert(channels.filter(available).length===1&&channels[0].videos.length===1&&shown.id==='long')
+ for(let t=0;t<1000;t+=15)assert(at(channels[0],t).id==='long')
+ const result=await tvUploads(async(r,p)=>{assert(p.playlistId===regular);return {items:[{contentDetails:{videoId:'short'}}]}},c,'UUall')
+ assert(result.length===1&&tvVideos(c).length===3)
+ restore([c]);assert(saved[0].videos.length===3)
+ const fallback=await tvUploads(async(r,p)=>{if(p.playlistId===regular)throw Error('playlistNotFound');return {items:[1]}},c,'UUall')
+ assert(fallback.length===1&&tvVideos(c).length===1&&JSON.stringify(c)===original)
+ restore([{id:'only',name:'Shorts only',videos:[['short','Clip',5]]}])
+ assert(index===-1&&!active&&channels!==samples)
+ checksDone=true
+}
+checkShorts().catch(e=>{checksDone=e.message})
+"""#)
+precondition(js.evaluateScript("checksDone===true")!.toBool())
+print("PASS legacy cache, 180s boundary, regular videos playlist, fallback, Shorts-only guide and scheduling")
+js.evaluateScript(#"""
+const fixture=(id,genres)=>({name:id,id,videos:genres.map((g,i)=>[id+i,'regular video',600,g])})
+hiddenIds.clear();category=allCategory
+restore([fixture('news',['25']),fixture('sport',['17']),fixture('game',['20']),fixture('mixed',['17','17','20','20']),fixture('tech',['28']),fixture('hidden',['10'])])
+hiddenIds.add('hidden');guide()
+assert(category==='All Channels'&&channels.filter(inCategory).length===5)
+let selectedBefore=index,programBefore=shown
+padAction('next');assert(category==='News'&&channels.filter(inCategory).length===1)
+padAction('next');assert(category==='Sports'&&channels.filter(inCategory).length===2)
+padAction('next');assert(category==='Gaming'&&channels.filter(inCategory).length===2)
+assert(index===selectedBefore&&shown===programBefore&&!cinema)
+padAction('previous');assert(category==='Sports')
+padAction('back');assert(category==='All Channels')
+padAction('previous');assert(category==='Technology')
+padAction('next');assert(category===allCategory)
+switchCategory('Gaming')
+selectChannel(2);selectChannel(2)
+assert(cinema)
+padAction('next');assert(index===3&&category==='Gaming')
+padAction('back');assert(!cinema&&category==='Gaming')
+assert(!categoryCounts().has('Music'))
+"""#)
+print("PASS guide categories, playback continuity, hidden channels, wraparound, fullscreen bumpers and return")
+js.evaluateScript(#"""
+let laterPassed=false
+async function testLater(){
+ pinLater=true
+ category=allCategory
+ let source=[fixture('news',['25']),fixture('sports',['17'])]
+ restore(source)
+ assert(channels[0]===laterChannel&&listed(laterChannel)&&index===4)
+ assert(channels[4].id==='news'&&saved.length===2)
+ const ids=laterIds('Video ID,Time Added\r\n"abcdefghijk","2026"\r\nhttps://youtu.be/ABCDEFGHIJK?t=80\nhttps://www.youtube.com/watch?v=abcdefghijk&list=WL\n12345678901\nhttps://youtube.com/shorts/mnopqrstuvw')
+ assert(ids.join(',')==='abcdefghijk,ABCDEFGHIJK,12345678901')
+ const fetchBatch=async batch=>[...batch].reverse().map(id=>({id,snippet:{title:id,liveBroadcastContent:'none'},status:{embeddable:true},contentDetails:{duration:id==='12345678901'?'PT3M':'PT8M'}}))
+ const resolved=await resolveLater(ids,fetchBatch)
+ assert(resolved.length===2&&resolved[0][0]===ids[0]&&resolved[1][0]===ids[1])
+ laterChannel.videos=resolved
+ restore(source)
+ assert(index===0&&channels[0]===laterChannel&&channels.length===6&&saved.length===2)
+ assert($('unsubscribe').disabled&&$('hide').disabled)
+ assert(at(laterChannel,shown.end).id!==shown.id)
+ switchCategory('News');assert(!listed(laterChannel))
+ switchCategory(allCategory);assert(listed(laterChannel))
+ restore(source);assert(channels.length===6&&laterChannel.videos.length===2)
+ laterPassed=true
+}
+testLater().catch(e=>{laterPassed=e.message})
+"""#)
+precondition(js.evaluateScript("laterPassed===true")!.toBool())
+print("PASS reserved channel 01, CSV and URL import, ordering, duplicates, Shorts, playback, categories and refresh")
+js.evaluateScript(#"""
+let livePass=false
+async function testLive(){
+ hiddenIds.clear();pinLater=true;laterChannel.videos=[];category=allCategory;signed=true
+ const host=fixture('UCabcdefghijklmnopqrstuv',['20'])
+ const event=(state='live')=>({id:'liveID',snippet:{title:'Live test',channelId:host.id,liveBroadcastContent:state},status:{embeddable:true},liveStreamingDetails:{actualStartTime:new Date((sec()-60)*1000).toISOString()}})
+ const first=event()
+ assert(!liveEntry(event('upcoming'),host)&&!liveEntry(event('none'),host))
+ assert(!liveEntry({...first,status:{embeddable:false}},host))
+ assert(!liveEntry({...first,liveStreamingDetails:{...first.liveStreamingDetails,actualEndTime:'done'}},host))
+ let many=Array.from({length:105},(_,i)=>({...liveEntry(first,host),id:'live'+i,owner:'host'+i}))
+ let initial=assignLive(many,[])
+ assert(initial.length===95&&initial[0].number===5&&initial[94].number===99)
+ assert(assignLive([many[1],many[1]],initial)[0].number===6)
+ restore([host])
+ assert(channelNumber(channels[4],4)==='100')
+ let state='upcoming'
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.route==='playlistItems'){assert(m.params.playlistId==='UULVabcdefghijklmnopqrstuv');return JSON.stringify({items:[{contentDetails:{videoId:'liveID'}}]})}
+ assert(m.route==='videos')
+ return JSON.stringify({items:[event(state)]})
+ }
+ await discoverLive([host])
+ assert(liveWatch.has('liveID')&&broadcasts.length===0)
+ state='live';await pollLive()
+ assert(channels[4].stream.id==='liveID'&&channelNumber(channels[4],4)==='05'&&channelNumber(channels[5],5)==='100')
+ assert(index===5&&categoryCounts().get('Live now')===1)
+ let loadedArgs;ready=true;player={loadVideoById:v=>loadedArgs=v}
+ selectChannel(4);assert(loadedArgs.videoId==='liveID'&&!('startSeconds' in loadedArgs)&&!cinema&&$('restart').disabled)
+ selectChannel(4);assert(cinema)
+ state='none';await pollLive()
+ assert(!cinema&&!broadcasts.length&&channels[index].id===host.id&&!liveWatch.size)
+ livePass=true
+}
+testLive().catch(e=>{livePass=e.message+' '+e.stack})
+"""#)
+print(js.evaluateScript("livePass")!.toString()!)
+precondition(js.evaluateScript("livePass===true")!.toBool())
+print("PASS 95-slot cap, duplicate streams, numbering, upcoming to live to ended, tune at live edge, return to guide")
+js.evaluateScript(#"""
+let missingPass=false
+async function testMissing(){
+ for(const allowOld of [false,true]){
+ const c={id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',name:'Bay Area Buggs'}
+ const request=async(route,p)=>route==='playlistItems'?{items:[{contentDetails:{videoId:p.pageToken||'recent'}}],nextPageToken:p.pageToken?undefined:'older'}:{items:[{id:p.id,snippet:{title:'Video',categoryId:'20',liveBroadcastContent:'none'},contentDetails:{duration:'PT21M'},status:{embeddable:allowOld&&p.id==='older'}}]}
+ await populateChannel(request,c,'UU'+c.id.slice(2))
+ category=allCategory
+ assert(c.availability.checked===2&&c.availability.blocked===(allowOld?1:2))
+ assert(rowMatches(c)&&available(c)===allowOld&&externalOnly(c)===!allowOld&&genres(c).includes('Gaming'))
+ if(allowOld)assert(c.videos[0][0]==='older')
+ hiddenIds.add(c.id);assert(!rowMatches(c));hiddenIds.delete(c.id)
+ }
+ missingPass=true
+}
+testMissing().catch(e=>{missingPass=e.message+' '+e.stack})
+"""#)
+print(js.evaluateScript("missingPass")!.toString()!)
+precondition(js.evaluateScript("missingPass===true")!.toBool())
+print("PASS blocked uploads, genre, hidden rows and older playable uploads")
+js.evaluateScript(#"""
+let pagePass=false
+async function verifyPage(){
+ const request=async route=>route==='playlistItems'?{items:[{contentDetails:{videoId:'abcdefghijk'}}]}:{items:[{id:'abcdefghijk',snippet:{title:'Video',categoryId:'20',liveBroadcastContent:'none'},contentDetails:{duration:'PT21M'},status:{embeddable:false}}]}
+ const c={id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',name:'Bay Area Buggs'}
+ await populateChannel(request,c,'UU'+c.id.slice(2))
+ const v=at(c,sec())
+ assert(v.page&&v.id==='abcdefghijk'&&available(c)&&!externalOnly(c))
+ const other={id:'UCO4rvxZ-bJ6uGDeSkMCmzEa',name:'Other'}
+ await populateChannel(request,other,'UU'+other.id.slice(2))
+ assert(available(other)&&at(other,sec()).page)
+ pagePass=true
+}
+verifyPage().catch(e=>{pagePass=String(e)})
+"""#)
+precondition(js.evaluateScript("pagePass===true")!.toBool())
+print("PASS watch-page schedules for restricted channels")
+js.evaluateScript(#"""
+$('screen').getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800})
+let testMessages=[]
+window.webkit.messageHandlers.lineup.postMessage=m=>testMessages.push(m)
+setCinema(false)
+category=allCategory
+use([{name:'Watch page',id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',videos:[['abcdefghijk','Check',900,'20','page']]}])
+selectChannel(index)
+assert(!cinema&&pageOpen&&testMessages.some(m=>m.wide===false&&m.video==='abcdefghijk'))
+selectChannel(index)
+assert(cinema&&pageOpen&&testMessages.at(-2).wide===true)
+padAction('back')
+assert(!cinema&&pageOpen&&testMessages.some(m=>m.wide===false))
+selectChannel(index)
+assert(cinema&&testMessages.filter(m=>m.video).length===1)
+padAction('back')
+assert(!cinema&&pageOpen&&testMessages.at(-2).wide===false)
+$('restart').onclick();assert(!cinema&&pageOpen&&replay)
+$('live').onclick();assert(!cinema&&pageOpen&&!replay)
+clock=shown.end;tick();assert(!cinema&&pageOpen)
+preview()
+assert(!pageOpen)
+"""#)
+print("PASS orange channel preview, second selection fullscreen, back without reload, restart, go live and rollover")
+js.evaluateScript(#"""
+for(const state of [true,false]){
+ signed=state;busy=state;buttons()
+ assert($('accountButton').textContent==='Settings')
+}
+$('settings').open=true
+$('laterManage').onclick()
+assert(!$('settings').open&&$('laterBox').open)
+$('laterBox').close()
+"""#)
+print("PASS stable Settings label and Watch Later management")
+js.evaluateScript(#"""
+pinLater=true;laterChannel.videos=[];broadcasts=[];category=allCategory
+restore([fixture('test',['25'])])
+assert(channels[1]===xboxChannel&&channelNumber(channels[1],1)==='02'&&channelNumber(channels[4],4)==='100')
+assert(listed(xboxChannel)&&!available(xboxChannel))
+switchCategory('Gaming');assert(listed(xboxChannel))
+switchCategory('News');assert(!listed(xboxChannel))
+switchCategory(allCategory)
+let xboxEvents=[]
+window.webkit.messageHandlers.lineup.postMessage=m=>xboxEvents.push(m)
+selectChannel(1);selectChannel(1)
+assert(xboxOpen&&xboxEvents.join(',')==='xbox')
+let before=index;padAction('next');assert(index===before&&category===allCategory)
+xboxReturned()
+assert(!xboxOpen)
+updateLive([])
+assert(channels[1]===xboxChannel&&channels.filter(x=>x===xboxChannel).length===1)
+"""#)
+print("PASS Xbox 02, category routing, one launch per selection, controller isolation, return, live refresh")
+js.evaluateScript(#"""
+let quotaPass=false
+async function testQuotaRecovery(){
+ const first=Date.parse('2026-12-26T22:00:00Z')/1000
+ assert(quotaReset(first)===Date.parse('2026-12-27T08:00:00Z')/1000)
+ assert(quotaReset(Date.parse('2026-03-08T08:00:00Z')/1000)===Date.parse('2026-03-09T07:00:00Z')/1000)
+ clock=first
+ resetLive();hiddenIds.clear();pinLater=true;category=allCategory;signed=true;active=false
+ let calls=0,quota=true,cache=null,playlists=0
+ const source=fixture('UCabcdefghijklmnopqrstuv',['20'])
+ restore([source])
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(s.startsWith('live:'))cache=JSON.parse(s.slice(5))}
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.op==='status')return true
+ if(m.op!=='api')return false
+ ++calls
+ if(quota)throw Error('YouTube 403 · quotaExceeded')
+ if(m.route==='playlistItems'){playlists++;return JSON.stringify({items:[{contentDetails:{videoId:'abcdefghijk'}}]})}
+ assert(m.route==='videos')
+ return JSON.stringify({items:[{id:'abcdefghijk',snippet:{title:'Live',channelId:source.id,liveBroadcastContent:'live'},status:{embeddable:true},liveStreamingDetails:{actualStartTime:new Date((clock-30)*1000).toISOString()}}]})
+ }
+ await connect('startup')
+ assert(calls===3&&liveSources.length===1&&quotaUntil>sec()&&cache.quotaUntil===quotaUntil)
+ await checkLive();assert(calls===5&&category===allCategory&&!categoryCounts().has('Live links'))
+ resetLive();liveCache=cache;await connect('startup')
+ assert(calls===8&&quotaUntil>sec())
+ clock=quotaUntil+2;quota=false
+ await pollLive();assert(playlists===1&&broadcasts.length===1&&broadcasts[0].number===5)
+ fullSyncAt=sec();saveLive();resetLive();liveCache=cache
+ await connect('startup')
+ assert(playlists===1&&broadcasts.length===1&&channels[4].stream.id==='abcdefghijk')
+ clock+=130
+ liveSources=[];await checkLive()
+ assert(playlists===2&&!liveFailure&&$('notice').textContent.includes('1 live now'))
+ quotaPass=true
+}
+testQuotaRecovery().catch(e=>{quotaPass=e.message+' '+e.stack})
+"""#)
+print(js.evaluateScript("quotaPass")!.toString()!)
+precondition(js.evaluateScript("quotaPass===true")!.toBool())
+print("PASS quota failure on startup, independent retries, Pacific reset, saved sources, cache restore, manual discovery")
+js.evaluateScript(#"""
+let independentPass=false
+async function testIndependentLive(){
+ resetLive();category=allCategory;active=false;hiddenIds.clear()
+ const creators=Array.from({length:21},(_,i)=>fixture('UC'+String(i).padStart(22,'0'),['20']))
+ restore(creators)
+ let breakLater=false,seen=0
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.op==='status')return true
+ if(m.op!=='api')return false
+ if(m.route==='subscriptions'||m.route==='search')throw Error('YouTube 403 · quotaExceeded')
+ if(m.route==='playlistItems'){
+ if(++seen>20&&breakLater)throw Error('YouTube 403 · quotaExceeded')
+ return JSON.stringify({items:[{contentDetails:{videoId:'abcdef12345'}}]})
+ }
+ return JSON.stringify({items:[{id:'abcdef12345',snippet:{title:'Live',channelId:creators[0].id,liveBroadcastContent:'live'},status:{embeddable:true},liveStreamingDetails:{actualStartTime:new Date((clock-30)*1000).toISOString()}}]})
+ }
+ await connect('startup')
+ assert(quotaError($('status').textContent)&&!liveFailure&&!quotaUntil&&broadcasts.length===1)
+ resetLive();restore(creators);breakLater=true;seen=0
+ await checkLive()
+ assert(!!quotaUntil&&broadcasts.length===1&&channels[4].number===5)
+ assert(!categoryOrder.includes('Live links'))
+ switchCategory(allCategory);stepCategory(1);assert(category===liveCategory&&listed(channels[4]))
+ stepCategory(1);assert(category!=='Live links')
+ switchCategory(allCategory)
+ hiddenIds.add(creators[0].id);assert(!listed(creators[0]))
+ independentPass=true
+}
+testIndependentLive().catch(e=>{independentPass=e.message+' '+e.stack})
+"""#)
+print(js.evaluateScript("independentPass")!.toString()!)
+precondition(js.evaluateScript("independentPass===true")!.toBool())
+print("PASS independent live discovery during guide quota errors, partial results, hidden creators and live category navigation")
+js.evaluateScript(#"""
+let fallbackPass=false
+async function testLiveSearch(){
+ resetLive();category=allCategory;active=false;hiddenIds.clear();signed=true;pinLater=true
+ const creators=Array.from({length:30},(_,i)=>fixture('UC'+String(i).padStart(22,'0'),['20']))
+ creators[28].name='World News'
+ creators[29].name='Test channel'
+ restore(creators)
+ let searched=[]
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.route!=='search')throw Error('YouTube 403 · quotaExceeded')
+ const p=m.params
+ assert(p.eventType==='live'&&p.type==='video'&&p.videoEmbeddable==='true')
+ searched.push(p.channelId)
+ return JSON.stringify({items:[{id:{videoId:'01234567890'},snippet:{title:'Not subscribed',channelId:'other',liveBroadcastContent:'live'}},{id:{videoId:'00000000000'},snippet:{title:'Upcoming',channelId:p.channelId,liveBroadcastContent:'upcoming'}},...(p.channelId===creators[28].id?[{id:{videoId:'abcdefghijk'},snippet:{title:'News',channelId:p.channelId,liveBroadcastContent:'live'}}]:[])]})
+ }
+ await discoverLive()
+ assert(searched.length===24&&limitedSearch&&broadcasts.length===1&&channels[4].number===5&&channels[4].stream.name==='News')
+ $('filter').value='Test channel';await checkLive()
+ assert(searched.length===25&&searched[24]===creators[29].id&&broadcasts.length===1)
+ await checkLive();assert(searched.length===25)
+ searchState.used=100;clock+=61;await checkLive()
+ assert(searched.length===25&&liveFailure&&broadcasts.length===1)
+ fallbackPass=true
+}
+testLiveSearch().catch(e=>{fallbackPass=e.message+' '+e.stack})
+"""#)
+print(js.evaluateScript("fallbackPass")!.toString()!)
+precondition(js.evaluateScript("fallbackPass===true")!.toBool())
+print("PASS separate live search, channel identity, upcoming exclusion, targeted check, cache and daily cap")
+js.evaluateScript(#"""
+let tvPosts=[]
+window.webkit.messageHandlers.lineup.postMessage=m=>tvPosts.push(m)
+active=false;padUsing=false;padName=''
+$('youtubeTV').onclick()
+$('youtubeTV').onclick()
+assert(tvOpen&&tvPosts.filter(m=>m==='youtubeTV').length===1)
+let guideIndex=index
+padAction('next');launchXbox()
+assert(index===guideIndex&&!xboxOpen)
+tvReturned()
+assert(!tvOpen&&index===guideIndex)
+"""#)
+print("PASS YouTube TV launch, duplicate suppression, input isolation and guide return")
+js.evaluateScript(#"""
+limitedSearch=true;scanning=checking=false;liveFailure=''
+channels=[];liveLabel()
+assert($('liveScan').textContent==='Check live')
+channels=[{id:'live:sample',owner:'UCsample',stream:{live:true}}]
+liveLabel();assert($('liveScan').textContent==='● 1 live')
+"""#)
+let html=try! String(contentsOfFile:"guide.html",encoding:.utf8)
+precondition(html.contains("Discover</button></header>") && html.components(separatedBy:"id=youtubeTV").count==2)
+let header=html.components(separatedBy:"<header>")[1].components(separatedBy:"</header>")[0]
+precondition(header.contains("Settings</button><button id=liveScan disabled>Check live</button><div class=bar "))
+for id in ["liveScan","filter","prev","now","later"] {
+ let pattern="id="+id+"(?=[ >])"
+ precondition(header.range(of:pattern,options:.regularExpression) != nil)
+ precondition(try! NSRegularExpression(pattern:pattern).numberOfMatches(in:html,range:NSRange(html.startIndex...,in:html))==1)
+}
+precondition(!html.contains("<h2>TV guide</h2>"))
+print("PASS Discover, live count before divider, channel search and time controls")
+js.evaluateScript(#"""
+{
+ const first={id:'UC'+'a'.repeat(22),name:'First',videos:[['aaaaaaaaaaa','A',600]]}
+ const second={id:'UC'+'b'.repeat(22),name:'Second',videos:[['bbbbbbbbbbb','B',900]]}
+ const list=[first,second],messages=[]
+ window.webkit.messageHandlers.lineup.postMessage=m=>messages.push(m)
+ connect=()=>{}
+ broadcasts=[];submitting=false;padRow=null;tvOpen=xboxOpen=false
+ boot(list)
+ assert(!active)
+ ready=true;player={loadVideoById:v=>last=v}
+ selectChannel(channels.findIndex(c=>c.id===second.id))
+ assert(messages.includes('last:'+second.id)&&$('source').hidden)
+ const stream={id:'live:aaaaaaaaaaa',owner:first.id,name:'Live',number:5,stream:{id:'aaaaaaaaaaa',name:'Live',live:true,end:Infinity},videos:[['aaaaaaaaaaa','Live',0]]}
+ broadcasts=[stream]
+ channels=combineGuide(channels)
+ selectChannel(4)
+ selectChannel(1)
+ assert(lastChannel===second.id&&messages.filter(m=>m.startsWith('last:')).length===1)
+ xboxOpen=false
+ ready=true;player={loadVideoById:v=>last=v}
+ boot([second,first],{},[],null,lastChannel)
+ assert(active&&index===5&&channels[index].id===second.id&&!replay&&last.videoId==='bbbbbbbbbbb'&&last.startSeconds===sec()-shown.start)
+ for(const id of [stream.id,xboxChannel.id,'missing',second.id]){
+  boot(list,{hidden:[second.id]},[],null,id)
+  assert(!active)
+ }
+ ready=true;player={loadVideoById:v=>last=v}
+ boot(list,{},first.videos,null,'WL')
+ assert(active&&index===0&&last.videoId==='aaaaaaaaaaa')
+}
+"""#)
+print("PASS startup by ID, current guide time, Watch Later, hidden and absent channels, Xbox and live exclusions")
+js.evaluateScript(#"""
+{
+ const creator={id:'UC'+'t'.repeat(22),name:'Sample creator',videos:[['aaaaaaaaaaa','Sample',900]]}
+ const yt={id:'live:abcdef01234',owner:creator.id,name:'YouTube live',stream:{id:'abcdef01234',name:'Broadcast',live:true,start:sec()-60,end:Infinity},videos:[['abcdef01234','Broadcast',0]]}
+ category=allCategory;hiddenIds.clear();pinLater=true;broadcasts=[];padRow=null;setCinema(false)
+ restore([creator]);updateLive([yt])
+ const ytNumber=yt.number
+ const tw=twitchRow({id:'123',name:'Streamer',login:'TestUser',icon:'https://example.org/a.png',title:'Live now',game:'Demo',started:new Date(Date.now()-30000).toISOString()})
+ assert(tw.icon==='https://example.org/a.png')
+ twitchRows=[tw];updateLive(broadcasts)
+ assert(tw.number!==ytNumber&&yt.number===ytNumber&&broadcasts.length===1&&categoryCounts().get('Twitch')===1)
+ assert(categoryCounts().get(liveCategory)===2&&channelNumber(creator,channels.length-1)==='100')
+ switchCategory('Twitch');assert(listed(tw)&&!listed(yt))
+ const previous=lastChannel
+ let frame=null,create=document.createElement
+ document.createElement=tag=>tag==='iframe'?(frame=node()):node()
+ selectChannel(channels.indexOf(tw))
+ assert(!cinema&&twPlaying&&frame.src.includes('player.twitch.tv/?parent=ca.dforward.dial')&&frame.src.includes('channel=testuser')&&$('unsubscribe').disabled&&$('restart').disabled)
+ const original=frame
+ onYouTubeIframeAPIReady();selectChannel(index)
+ assert(cinema&&frame===original&&previous===lastChannel)
+ padAction('back');assert(!cinema&&twPlaying&&frame===original)
+ updateLive([]);assert(twPlaying&&channels[index]===tw&&frame===original)
+ twitchRows=[];updateLive([yt])
+ assert(!twPlaying&&category===allCategory&&channels.includes(yt))
+ twitchRows=[tw];updateLive(broadcasts);selectChannel(channels.indexOf(tw));$('hide').onclick()
+ assert(!twPlaying&&!listed(tw)&&hiddenRows().some(c=>c.id===tw.owner))
+ document.createElement=create
+}
+"""#)
+print("PASS mixed Twitch and YouTube live rows, numbering, fullscreen, player isolation, offline removal and hiding")
+js.evaluateScript(#"""
+{
+ const one={id:'UC'+'a'.repeat(22),name:'First',videos:[['aaaaaaaaaaa','A',600]]}
+ const two={id:'UC'+'b'.repeat(22),name:'Second',videos:[['bbbbbbbbbbb','B',900]]}
+ const orange={id:'UC'+'c'.repeat(22),name:'Orange',videos:[['ccccccccccc','C',900,null,'page']]}
+ const yt={id:'live:abcdef01234',owner:one.id,name:'Stream',stream:{id:'abcdef01234',name:'Broadcast',live:true,start:sec()-60,end:Infinity},videos:[['abcdef01234','Broadcast',0]]}
+ const messages=[]
+ window.webkit.messageHandlers.lineup.postMessage=m=>messages.push(m)
+ hiddenIds.clear();twitchRows=[];broadcasts=[];pinLater=true;tvOpen=xboxOpen=false
+ category=allCategory;setCinema(false);laterChannel.videos=one.videos
+ restore([one,two,orange]);updateLive([yt])
+ let load=null
+ ready=true;player={loadVideoById:v=>load=v}
+ category=liveCategory;$('filter').value='missing'
+ assert(tuneNumber('101').includes('Second')&&category===allCategory&&!$('filter').value&&!cinema&&load.videoId==='bbbbbbbbbbb')
+ const before=load
+ assert(tuneNumber('101').includes('Second')&&load===before&&!cinema)
+ assert(tuneNumber('999').includes('unavailable')&&load===before)
+ hiddenIds.add(one.id);assert(tuneNumber('100').includes('unavailable')&&load===before);hiddenIds.clear()
+ $('settings').open=true;assert(tuneNumber('100')===''&&load===before);$('settings').open=false
+ document.activeElement={matches:()=>true};assert(tuneNumber('100')===''&&load===before);document.activeElement=null
+ assert(tuneNumber('1').includes('Watch Later')&&index===0)
+ setCinema(true)
+ assert(tuneNumber('05').includes('Stream')&&cinema&&load.videoId===yt.stream.id)
+ assert(tuneNumber('100').includes('First')&&cinema&&load.videoId==='aaaaaaaaaaa')
+ assert(tuneNumber('102').includes('Orange')&&pageOpen&&cinema&&messages.some(m=>m.wide&&m.video==='ccccccccccc'))
+ setCinema(false);assert(tuneNumber('102').includes('Orange')&&!cinema)
+ assert(tuneNumber('02')===''&&xboxOpen&&messages.includes('xbox'))
+}
+"""#)
+print("PASS direct channel tuning, filters, hidden and missing channels, editing, Watch Later, live slots, fullscreen, orange channels and Xbox")
+js.evaluateScript(#"""
+{
+ tvOpen=xboxOpen=false;setCinema(false);hiddenIds.clear();broadcasts=[];twitchRows=[];laterChannel.videos=[]
+ const vid=(id,age,kind=null)=>[id,id,600,'20',kind,clock-age]
+ const a={id:'UC'+'a'.repeat(22),name:'Alpha',videos:[vid('aaaaaaaaaaa',30),vid('bbbbbbbbbbb',week),vid('ccccccccccc',-3)]}
+ const b={id:'UC'+'b'.repeat(22),name:'Beta',videos:[vid('ddddddddddd',20,'page'),vid('aaaaaaaaaaa',30)]}
+ restore([a,b])
+ assert(channels[2]===newChannel&&channelNumber(newChannel,2)==='03'&&channelNumber(channels[4],4)==='100')
+ assert(newChannel.videos.length===2&&newChannel.videos[0][0]==='ddddddddddd'&&newChannel.videos[0][4]==='page')
+ hiddenIds.add(b.id);rebuildNew();assert(newChannel.videos.length===1)
+ ready=true;player={loadVideoById:v=>last=v}
+ assert(tuneNumber('3').includes('Dial Recents')&&shown.creator==='Alpha'&&last.videoId==='aaaaaaaaaaa')
+ assert($('hide').disabled&&$('unsubscribe').disabled&&lastChannel==='dial-new')
+ ready=true;player={loadVideoById:v=>last=v}
+ restore([a,b],lastChannel);assert(active&&index===2)
+ clock+=4;tick();assert(newChannel.videos.length===2)
+ clock+=week;tick();assert(!available(newChannel)&&listed(newChannel)&&index!==2)
+}
+"""#)
+print("PASS Dial Recents date window, duplicate removal, hidden creators, orange listings, number tuning, resume and expiry")
+js.evaluateScript(#"""
+{
+ const item=(id,age,categoryId,tags=[])=>videoRecord({id,snippet:{title:id,publishedAt:new Date((clock-age)*1000).toISOString(),categoryId,tags}},600)
+ const station={id:'UC'+'c'.repeat(22),name:'News Network',videos:[
+ item('newsOther01',5,'20',['newsletter']),item('newsVideo01',300,'25'),item('newsVideo02',60,'22',['News']),item('newsExpired',week,'25')]}
+ const hidden={id:'UC'+'d'.repeat(22),name:'Hidden',videos:[item('hiddenNews1',1,'25')]}
+ hiddenIds.add(hidden.id);restore(JSON.parse(JSON.stringify([station,hidden])))
+ assert(channels[3]===newsChannel&&channelNumber(newsChannel,3)==='04'&&channelNumber(channels[4],4)==='100')
+ assert(newsChannel.videos.map(v=>v[0]).join(',')==='newsVideo02,newsVideo01')
+ assert(newChannel.videos.length===3&&newChannel.name==='Dial Recents')
+ switchCategory('News');assert(listed(newsChannel)&&!listed(newChannel))
+ ready=true;player={loadVideoById:v=>last=v}
+ assert(tuneNumber('4').includes('Dial News')&&shown.creator==='News Network'&&last.videoId==='newsVideo02')
+ assert(lastChannel==='dial-news'&&$('hide').disabled&&$('unsubscribe').disabled)
+ assert(at(newsChannel,shown.end).id==='newsVideo01')
+ assert(assignLive([{owner:'x',id:'old',stream:{start:1}}],[{id:'old',number:4}])[0].number===5)
+}
+"""#)
+print("PASS Dial News category, tags, recency, hidden channels, guide, direct tuning, playback order and live migration")
+let stations = try! String(contentsOfFile:"ca_stingray.m3u",encoding:.utf8)
+js.setObject(stations,forKeyedSubscript:"stationList" as NSString)
+js.evaluateScript(#"""
+{
+ const rows=parseMusic(stationList)
+ assert(rows.length===55&&rows[0].number===3000&&rows[54].number===3054)
+ assert(new Set(rows.map(c=>c.name)).size===55&&new Set(rows.map(c=>c.id)).size===55)
+ assert(parseMusic('#EXTM3U\r\n#EXTINF:-1,Unsafe\r\nhttps://lotus.stingray.com.invalid/test.m3u8').length===0)
+ assert(parseMusic('#EXTM3U\n#EXTINF:-1,Unsafe\nfile:///tmp/test.m3u8').length===0)
+ const host={id:'UC'+'m'.repeat(22),name:'Channel',videos:[['ordinaryvid','Ordinary',650,'20']]}
+ hiddenIds.clear();broadcasts=[];twitchRows=[];pinLater=true;padRow=null;category=allCategory;setCinema(false)
+ musicRows=rows;restore([host])
+ assert(liveRowCount()===0&&channelNumber(channels[4],4)==='100'&&categoryCounts().get('Music')===55)
+ switchCategory('Music');assert(listed(rows[0])&&!listed(host))
+ switchCategory(liveCategory);assert(!inCategory(rows[0])||category===allCategory)
+ const oldCreate=document.createElement
+ let stops=0
+ document.createElement=tag=>tag!=='video'?node():Object.assign(node(),{
+ play(){this.paused=false;this.onplaying();return Promise.resolve()},
+ pause(){this.paused=true;this.onpause()},load(){stops++},remove(){},removeAttribute(){this.src=''}
+ })
+ assert(tuneNumber('3000').includes(rows[0].name)&&musicPlayer.src===rows[0].stream.url&&shown.music)
+ assert($('unsubscribe').hidden&&$('restart').disabled&&$('cc').disabled&&!cinema)
+ const first=musicPlayer;pausePad();assert(first.paused);pausePad();assert(!first.paused)
+ selectChannel(index);assert(cinema&&musicPlayer===first)
+ onYouTubeIframeAPIReady();assert(musicPlayer===first)
+ assert(tuneNumber('3054').includes(rows[54].name)&&cinema&&stops===1&&!first.src)
+ first.onerror();assert(musicPlayer&&active)
+ updateLive([]);assert(channels[index]===rows[54]&&channels.length===60)
+ musicPlayer.onerror();assert(!musicPlayer&&!active&&!cinema&&$('notice').textContent.includes('unavailable'))
+ selectChannel(index);assert(musicPlayer)
+ $('hide').onclick();assert(!musicPlayer&&!listed(rows[54])&&hiddenRows().some(c=>c===rows[54]))
+ document.createElement=oldCreate
+}
+"""#)
+print("PASS 55 music stations, safe URL parsing, category, numbering, player isolation, pause, fullscreen, cleanup, error and hide")
+js.evaluateScript(#"""
+{
+ let prefs
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
+ const host={id:'UC'+'p'.repeat(22),name:'Other music',videos:[['ytMusicTest','Sample',600,'10']]}
+ const openGuide=p=>boot([host],p,[],null,'','auto',stationList)
+ openGuide({hidden:[musicRows[1].id]})
+ assert(musicEnabled&&$('musicState').textContent==='On'&&categoryCounts().get('Music')===55)
+ const previous=channels[index]
+ $('musicToggle').onclick()
+ assert(!prefs.musicEnabled&&!channels.some(c=>c.music)&&channels[index]===previous&&categoryCounts().get('Music')===1)
+ openGuide(prefs);updateLive([])
+ assert(!musicEnabled&&$('musicState').textContent==='Off'&&tuneNumber('3000').includes('unavailable'))
+ $('musicToggle').onclick()
+ assert(prefs.musicEnabled&&channels.filter(c=>c.music).length===55&&!visible(musicRows[1]))
+ let stopped=false
+ index=channels.indexOf(musicRows[0]);shown=channels[index].stream;active=true
+ musicPlayer={pause(){stopped=true},removeAttribute(){},load(){},remove(){}}
+ $('musicToggle').onclick()
+ assert(stopped&&!musicPlayer&&!active&&channels[index].id===host.id&&!channels.some(c=>c.music))
+}
+"""#)
+print("PASS Stingray switch, saved preferences, channel hiding, other music, active stream cleanup and guide return")
+js.evaluateScript(#"""
+{
+ let prefs
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
+ const t=twitchRow({id:'abc',login:'streamer',name:'Streamer',title:'Example',started:new Date(Date.now()).toISOString()})
+ twConnected=true;twitchRows=[t];updateLive([])
+ const musicBefore=musicEnabled
+ assert(channels.includes(t))
+ $('twToggle').onclick()
+ assert(!prefs.twitchEnabled&&twConnected&&!channels.includes(t)&&musicBefore===prefs.musicEnabled)
+ boot(saved,prefs)
+ assert(!twitchEnabled&&$('twState').textContent==='Off')
+ $('twToggle').onclick()
+ assert(twitchEnabled&&prefs.twitchEnabled&&$('twState').textContent==='On')
+ $('twManage').onclick();assert($('twSettings').open)
+ padAction('back');assert(!$('twSettings').open)
+}
+"""#)
+precondition(html.contains("Streamed from IPTV-ORG.") && !html.contains("<details id=twSettings>"))
+print("PASS Twitch controls, guide removal, login retention, controller back and independent preferences")
+let twitchCard = html.components(separatedBy:"<section id=twitchCard")[1].components(separatedBy:"</section>")[0]
+precondition(twitchCard.contains("id=twToggle") && twitchCard.components(separatedBy:"id=twToggle")[1].contains("id=twManage"))
+precondition(html.components(separatedBy:"id=twManage>").count==2)
+js.evaluateScript(#"""
+{
+ const before=hiddenRows().length
+ hiddenIds.add('twitch:exampletest')
+ hiddenList()
+ assert($('hiddenTotal').textContent===String(before+1))
+ hiddenIds.delete('twitch:exampletest');refreshTools()
+ assert($('hiddenTotal').textContent===String(before))
+}
+"""#)
+print("PASS grouped Twitch controls and Hidden Channels count")
+js.evaluateScript(#"""
+{
+ const fakeRow=()=>{
+  const button={classList:{toggle(k,v){this[k]=v}}}
+  const slot={classList:{toggle(k,v){this[k]=v}},program:{start:clock-30,end:clock+120}}
+  return {firstElementChild:button,querySelectorAll(){return [slot]},slot}
+ }
+ const old=fakeRow(),next=fakeRow()
+ const before=renderedGuide
+ before.rows=new Map([[0,old],[1,next]]);before.selected=0
+ const previous=index;index=1
+ updateSelection()
+ assert(renderedGuide===before&&next.slot.classList.chosen&&old.slot.classList.current&&!old.firstElementChild.classList.chosen)
+ index=previous
+}
+"""#)
+print("PASS tuning changes two rows without rebuilding the guide")

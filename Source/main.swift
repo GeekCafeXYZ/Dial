@@ -1,0 +1,456 @@
+import UniformTypeIdentifiers
+import Cocoa
+import WebKit
+
+final class DialWindow:NSWindow {
+    var onBack:(()->Void)?
+    var menuExit=false
+    override func cancelOperation(_ sender:Any?){
+        if attachedSheet == nil {onBack?()} else {super.cancelOperation(sender)}
+    }
+    override func toggleFullScreen(_ sender:Any?){
+        menuExit=styleMask.contains(.fullScreen) && sender is NSMenuItem
+        super.toggleFullScreen(sender)
+    }
+}
+
+class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    let window = DialWindow(contentRect:NSRect(x:0,y:0,width:1180,height:825),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+    let gamepad = Gamepad()
+    let origin = URL(string:"https://ca.dforward.dial/")!
+    var cinema=false
+    var escapeMonitor:Any?
+    private var restoreSpace=false
+    private var lastBack:TimeInterval = -1
+    private var guideSize=GuideScale(rawValue:UserDefaults.standard.string(forKey:"guideSize") ?? "") ?? .auto
+    private weak var guideView:WKWebView?
+    private func applyGuideSize(){
+        guard let view=guideView,window.contentView===view,let screen=window.screen else{return}
+        let id=(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+        let external=id.map{CGDisplayIsBuiltin($0)==0} ?? true
+        let zoom=guideSize.zoom(in:view.bounds.size,external:external)
+        guard abs(view.pageZoom-zoom)>0.001 else{return}
+        view.pageZoom=zoom
+    }
+    func windowDidResize(_ notification:Notification){applyGuideSize()}
+    func windowDidChangeScreen(_ notification:Notification){applyGuideSize()}
+    func windowDidEnterFullScreen(_ notification:Notification){applyGuideSize()}
+    private var tv:YouTubeTV?
+    func openTV(_ host:WKWebView){
+        guard tv==nil,xbox==nil else{return}
+        let session=YouTubeTV(host:host)
+        tv=session
+        gamepad.tvInput={ [weak session] action in session?.control(action) }
+        session.finished={ [weak self,weak host] message in
+            guard let self,let host else{return}
+            self.gamepad.tvInput=nil
+            self.gamepad.active=false
+            self.tv=nil
+            self.window.title="Dial 0.9.39"
+            self.applyGuideSize()
+            self.window.makeFirstResponder(host)
+            host.callAsyncJavaScript("tvReturned(message)",arguments:["message":message],in:nil,in:.page,completionHandler:nil)
+        }
+    }
+    @objc func backFromTV(){tv?.close()}
+    private var xbox:XboxSession?
+    @MainActor func openXbox(_ host:WKWebView){
+        guard tv==nil,xbox==nil else{return}
+        let session=XboxSession()
+        xbox=session
+        gamepad.xboxExit={ [weak session] in session?.close() }
+        session.onClose={ [weak self,weak host] message in
+            guard let self, let host else{return}
+            self.gamepad.xboxExit=nil
+            self.gamepad.active=false
+            self.xbox=nil
+            self.applyGuideSize()
+            self.window.makeFirstResponder(host)
+            host.callAsyncJavaScript("xboxReturned(message)",arguments:["message":message],in:nil,in:.page,completionHandler:nil)
+        }
+        session.start(in:host)
+    }
+    @MainActor @objc func tuneXbox(){
+        guard tv==nil,xbox==nil,window.attachedSheet==nil,let guide=window.contentView as? WKWebView else{return}
+        guide.evaluateJavaScript("if(document.body.classList.contains('wide'))setCinema(false); launchXbox()",completionHandler:nil)
+    }
+    @MainActor @objc func retryXbox(){
+        if let xbox {xbox.retry()} else {tuneXbox()}
+    }
+    @MainActor @objc func leaveXbox(){
+        xbox?.close()
+    }
+    @MainActor @objc func forgetConsole(){
+        UserDefaults.standard.removeObject(forKey:XboxSession.choiceKey)
+        xbox?.close("Console preference cleared. Open 02 to choose again.")
+    }
+    private var typing=false
+    private var digits=""
+    private var numberTimer:DispatchWorkItem?
+    private var numberLabel:NSTextField?
+    private var numberRevision=0
+
+    private func clearNumber(){
+        numberRevision+=1
+        numberTimer?.cancel()
+        numberTimer=nil
+        digits=""
+        numberLabel?.removeFromSuperview()
+        numberLabel=nil
+    }
+    func windowDidResignKey(_ notification:Notification){clearNumber()}
+    private func showNumber(_ text:String,in host:WKWebView){
+        let label=numberLabel ?? NSTextField(labelWithString:"")
+        let scale=host.pageZoom
+        label.stringValue="  "+text+"  "
+        label.font = .monospacedDigitSystemFont(ofSize:22*scale,weight:.semibold)
+        label.textColor = .white
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines=1
+        label.wantsLayer=true
+        label.layer?.cornerRadius=10*scale
+        label.layer?.backgroundColor=NSColor(srgbRed:0.05,green:0.08,blue:0.14,alpha:0.94).cgColor
+        label.sizeToFit()
+        let w=min(label.frame.width,host.bounds.width*0.7),h=label.frame.height
+        let top=(cinema ? 32 : 80)*scale
+        label.frame=CGRect(x:host.bounds.width-w-32*scale,y:host.isFlipped ? top : host.bounds.height-top-h,width:w,height:h)
+        if label.superview==nil {host.addSubview(label,positioned:.above,relativeTo:nil)}
+        numberLabel=label
+    }
+    private func commitNumber(){
+        let value=digits
+        clearNumber()
+        guard !value.isEmpty,!typing,let host=guideView,window.contentView===host,window.isKeyWindow else{return}
+        let revision=numberRevision
+        host.callAsyncJavaScript("return tuneNumber(value)",arguments:["value":value],in:nil,in:.page){[weak self,weak host] result in
+            guard let self,let host,self.numberRevision==revision,self.window.contentView===host,
+                  case .success(let answer)=result,let name=answer as? String,!name.isEmpty else{return}
+            self.window.makeFirstResponder(host)
+            self.showNumber(name,in:host)
+            let hide=DispatchWorkItem{[weak self] in self?.clearNumber()}
+            self.numberTimer=hide
+            DispatchQueue.main.asyncAfter(deadline:.now()+1.2,execute:hide)
+        }
+    }
+    // Catch number keys even when the embedded video has keyboard focus.
+    private func channelKey(_ event:NSEvent)->Bool{
+        guard !typing,tv==nil,xbox==nil,let host=guideView,window.contentView===host,
+              event.modifierFlags.intersection([.command,.control,.option,.shift]).isEmpty else{return false}
+        // WebKit can keep keyboard focus inside the player after a channel change.
+        // Route guide navigation through the same actions as the controller.
+        if digits.isEmpty && !cinema,
+           let action=[36:"select",76:"select",123:"left",124:"right",125:"down",126:"up"][Int(event.keyCode)] {
+            if !event.isARepeat || action != "select" {
+                host.callAsyncJavaScript("padAction(action)",arguments:["action":action],in:nil,in:.page,completionHandler:nil)
+            }
+            return true
+        }
+        if !digits.isEmpty && [36,76].contains(event.keyCode){
+            if !event.isARepeat {commitNumber()}
+            return true
+        }
+        var next=digits
+        if event.keyCode==51 && !next.isEmpty {next.removeLast()}
+        else if let key=event.characters,key.utf8.count==1,let byte=key.utf8.first,(48...57).contains(byte){
+            if event.isARepeat || next.count>=4 {return true}
+            next+=key
+        } else {
+            if !digits.isEmpty && event.keyCode != 53 {clearNumber()}
+            return false
+        }
+        clearNumber()
+        guard !next.isEmpty else{return true}
+        digits=next
+        showNumber(next,in:host)
+        let tune=DispatchWorkItem{[weak self] in self?.commitNumber()}
+        numberTimer=tune
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.1,execute:tune)
+        return true
+    }
+    func handleBack(){
+        if !digits.isEmpty {clearNumber();return}
+        if let tv {tv.close();return}
+        if let xbox {xbox.close();return}
+        let now=ProcessInfo.processInfo.systemUptime
+        guard now-lastBack>0.22 else{return}
+        lastBack=now
+        window.makeFirstResponder(window.contentView)
+        (window.contentView as? WKWebView)?.evaluateJavaScript("padAction('back')",completionHandler:nil)
+    }
+    func windowWillExitFullScreen(_ notification:Notification){
+        restoreSpace = !window.menuExit && watchPage != nil && (cinema || ProcessInfo.processInfo.systemUptime-lastBack<0.5)
+    }
+    func windowDidExitFullScreen(_ notification:Notification){
+        if cinema {returnToGuide()}
+        window.menuExit=false
+        guard restoreSpace else{return}
+        restoreSpace=false
+        DispatchQueue.main.async { [weak self] in
+            guard let self,self.window.isVisible,!self.window.styleMask.contains(.fullScreen) else{return}
+            self.window.toggleFullScreen(nil)
+        }
+    }
+    func returnToGuide(){
+        (window.contentView as? WKWebView)?.evaluateJavaScript("setCinema(false)",completionHandler:nil)
+    }
+    @MainActor func confirmRemoval(_ title:String) async ->Bool {
+        guard window.isKeyWindow,window.attachedSheet==nil else{return false}
+        let alert=NSAlert()
+        alert.messageText="Unsubscribe from “"+title+"”?"
+        alert.informativeText="This removes the subscription on YouTube across your devices. To keep the subscription, cancel and use Hide channel instead."
+        let cancel=alert.addButton(withTitle:"Cancel")
+        let remove=alert.addButton(withTitle:"Unsubscribe")
+        remove.hasDestructiveAction=true
+        cancel.keyEquivalent="\r"
+        var destructive=false
+        gamepad.sheetInput={action in
+            switch action{
+            case "back":cancel.performClick(nil)
+            case "left","up","right","down":
+                destructive.toggle()
+                alert.window.defaultButtonCell=(destructive ? remove:cancel).cell as? NSButtonCell
+            case "select":(destructive ? remove:cancel).performClick(nil)
+            default:break
+            }
+        }
+        defer{gamepad.sheetInput=nil}
+        let result=await withCheckedContinuation { reply in
+            alert.beginSheetModal(for:window){reply.resume(returning:$0)}
+        }
+        return result == .alertSecondButtonReturn
+    }
+    private var watchPage:WKWebView?
+    // Fit the whole YouTube player, with its own controls, in both the guide preview and fullscreen.
+    private let watchStyle = """
+    if(location.origin==='https://www.youtube.com' && location.pathname==='/watch'){
+        const style=document.createElement('style')
+        style.textContent=`
+        /* A transformed or contained ancestor can anchor a fixed player below the masthead. */
+        html:has(#movie_player),body:has(#movie_player),body :has(#movie_player) {
+          transform:none!important;contain:none!important;will-change:auto!important;
+          overflow:visible!important;clip-path:none!important;filter:none!important;
+          isolation:auto!important;z-index:auto!important;
+        }
+        html:has(#movie_player),html body:has(#movie_player) {
+          margin:0!important;overflow:hidden!important;background:black!important;
+        }
+        html body:has(#movie_player) :is(#masthead-container,ytd-masthead,ytm-mobile-topbar-renderer) {
+          display:none!important;
+        }
+        /* Keep the surrounding watch layout from painting above the player. */
+        html body:has(#movie_player) :is(#secondary,#below,#related,#comments,#panels,ytd-watch-metadata,ytm-watch-metadata,ytm-item-section-renderer):not(:has(#movie_player)) {
+          display:none!important;
+        }
+        html body #movie_player {
+          position:fixed!important;inset:0!important;z-index:2147483646!important;
+          width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
+          min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;
+          transform:none!important;background:black!important;
+        }
+        html body #movie_player .html5-video-container,
+        html body #movie_player video.html5-main-video {
+          position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+          max-width:none!important;max-height:none!important;object-fit:contain!important;
+        }
+        `
+        document.documentElement.appendChild(style)
+    }
+    """
+
+    private func watchMessage(_ data:[String:Any],_ host:WKWebView){
+        if data["close"] as? Bool == true {
+            watchPage?.stopLoading()
+            watchPage?.removeFromSuperview()
+            watchPage=nil
+            return
+        }
+        var destination:URL?
+        if let id=data["video"] as? String,
+           id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
+           let seconds=data["seconds"] as? Int,seconds>=0 {
+            destination=URL(string:"https://www.youtube.com/watch?v=\(id)&t=\(seconds)s")
+        }
+        if let url=destination {
+            // No Dial script handlers or credentials in the YouTube browsing context.
+            if watchPage == nil {
+                let config=WKWebViewConfiguration()
+                config.websiteDataStore = .nonPersistent()
+                config.mediaTypesRequiringUserActionForPlayback=[]
+                let style=WKUserScript(source:watchStyle,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
+                config.userContentController.addUserScript(style)
+                let page=WKWebView(frame:.zero,configuration:config)
+                page.navigationDelegate=self
+                host.addSubview(page)
+                watchPage=page
+            }
+            watchPage?.load(URLRequest(url:url))
+        }
+        guard let page=watchPage,let rect=data["rect"] as? [Double],rect.count==4 else{return}
+        page.wantsLayer=true
+        let wide=data["wide"] as? Bool == true
+        let zoom=host.pageZoom
+        page.layer?.cornerRadius=wide ? 0 : 20*zoom
+        page.layer?.cornerCurve = .continuous
+        page.layer?.masksToBounds=true
+        page.isHidden=data["hidden"] as? Bool ?? false
+        let bounds=host.bounds
+        let y=host.isFlipped ? rect[1]*zoom : bounds.height-(rect[1]+rect[3])*zoom
+        page.frame=wide ? bounds : CGRect(x:rect[0]*zoom,y:y,width:rect[2]*zoom,height:rect[3]*zoom).intersection(bounds)
+        sizeWatchPage(page)
+    }
+    private func sizeWatchPage(_ page:WKWebView){
+        page.callAsyncJavaScript("window.dispatchEvent(new Event('resize'))",arguments:[:],in:nil,in:.defaultClient,completionHandler:nil)
+    }
+    func webView(_ page:WKWebView,didFinish navigation:WKNavigation!){
+        if page===watchPage {sizeWatchPage(page)}
+    }
+    func start(){
+        let c = WKWebViewConfiguration()
+        let account=Account()
+        account.confirmRemoval={ [weak self] title in
+            guard let self else{return false}
+            return await self.confirmRemoval(title)
+        }
+        c.userContentController.addScriptMessageHandler(Twitch(),contentWorld:.page,name:"twitch")
+        c.userContentController.addScriptMessageHandler(account,contentWorld:.page,name:"account")
+        c.mediaTypesRequiringUserActionForPlayback = []
+        c.userContentController.add(self,name:"lineup")
+        let view = WKWebView(frame:.zero,configuration:c)
+        guideView=view
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        window.title="Dial 0.9.39"
+        window.contentView = view
+        window.delegate=self
+        window.backgroundColor = .black
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.onBack={ [weak self] in self?.handleBack() }
+        gamepad.onBack=window.onBack
+        escapeMonitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown]){[weak self] event in
+            guard let self,self.window.isKeyWindow,self.window.attachedSheet==nil else{return event}
+            if event.type == .leftMouseDown {
+                if self.numberLabel != nil {self.clearNumber()}
+                return event
+            }
+            if self.channelKey(event){return nil}
+            guard event.keyCode==53 else{return event}
+            if !event.isARepeat {self.handleBack()}
+            return nil
+        }
+        window.minSize = NSSize(width:870,height:650)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.appearance = NSAppearance(named:.darkAqua)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.window.styleMask.contains(.fullScreen) else{return}
+            self.window.toggleFullScreen(nil)
+        }
+        applyGuideSize()
+        gamepad.start(view)
+        view.loadHTMLString(try! String(contentsOf:Bundle.main.url(forResource:"guide",withExtension:"html")!,encoding:.utf8),baseURL:origin)
+    }
+    func userContentController(_ controller:WKUserContentController,didReceive m:WKScriptMessage){
+        guard m.frameInfo.isMainFrame,let host=m.webView,host===window.contentView else{return}
+        if let data=m.body as? [String:Any]{watchMessage(data,host);return}
+        guard let s=m.body as? String else{return}
+        if s=="typing" || s=="tuning" {
+            typing=s=="typing"
+            if typing {clearNumber()}
+            return
+        }
+        if s=="youtubeTV" || s=="xbox" {clearNumber();typing=false}
+        if s.hasPrefix("size:"),let choice=GuideScale(rawValue:String(s.dropFirst(5))){
+            guideSize=choice
+            UserDefaults.standard.set(choice.rawValue,forKey:"guideSize")
+            applyGuideSize()
+            return
+        }
+        if s=="youtubeTV" {openTV(host);return}
+        if s=="xbox" {openXbox(host);return}
+        let d = UserDefaults.standard
+        if s.hasPrefix("channel:") {
+            let id=String(s.dropFirst(8))
+            if id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil,
+               let link=URL(string:"https://www.youtube.com/channel/"+id+"/videos") {
+                NSWorkspace.shared.open(link)
+            }
+            return
+        }
+        if s == "watching" || s == "guide" {
+            if cinema && s=="guide" {window.makeFirstResponder(host)}
+            cinema = s == "watching"
+            NSCursor.setHiddenUntilMouseMoves(cinema)
+            return
+        }
+        if s.hasPrefix("live:"),s.utf8.count<1500000 {
+            d.set(String(s.dropFirst(5)),forKey:"liveState")
+            return
+        }
+        if s.hasPrefix("later:"),s.utf8.count<12000000 {
+            d.set(String(s.dropFirst(6)),forKey:"watchLater")
+            return
+        }
+        if s.hasPrefix("last:") {
+            let id=String(s.dropFirst(5))
+            if id.isEmpty {d.removeObject(forKey:"lastChannel")}
+            else if id=="WL" || id=="dial-new" || id=="dial-news" || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
+                d.set(id,forKey:"lastChannel")
+            }
+            return
+        }
+        if s.hasPrefix("prefs:"),s.utf8.count<500000 {
+            d.set(String(s.dropFirst(6)),forKey:"guidePrefs")
+            return
+        }
+        if s == "read" {
+            let raw = d.string(forKey:"channels") ?? "[]"
+            let stations=Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
+            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations)",arguments:["stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
+        } else if s.first == "[" && s.utf8.count < 15000000 {d.set(s,forKey:"channels")}
+    }
+    func webView(_ w:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void){
+        guard frame.isMainFrame else {completionHandler(nil);return}
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.beginSheetModal(for:window){result in completionHandler(result == .OK ? panel.urls:nil)}
+    }
+    func webView(_ w:WKWebView,decidePolicyFor a:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void){
+        if w===watchPage {decisionHandler(a.request.url?.scheme=="https" ? .allow : .cancel);return}
+        if a.targetFrame?.isMainFrame == false {decisionHandler(.allow);return}
+        if let u = a.request.url, u == origin || u.absoluteString == "about:blank" {decisionHandler(.allow);return}
+        if let u=a.request.url,let h=u.host,XboxSession.xboxSite(h)||XboxSession.loginSite(h){
+            decisionHandler(.cancel)
+            if XboxSession.xboxSite(h) && a.navigationType == .linkActivated {tuneXbox()}
+            return
+        }
+        if let u = a.request.url,u.scheme == "https",a.navigationType == .linkActivated || a.targetFrame == nil {NSWorkspace.shared.open(u)}
+        decisionHandler(.cancel)
+    }
+}
+let app = NSApplication.shared
+if let url=Bundle.main.url(forResource:"Dial",withExtension:"icns"),let icon=NSImage(contentsOf:url){app.applicationIconImage=icon}
+app.setActivationPolicy(.regular)
+let host = Host()
+let menu = NSMenu()
+func addMenu(_ name:String,_ items:[(String,String,String)]){
+    let m = NSMenu(title:name)
+    menu.addItem(withTitle:name,action:nil,keyEquivalent:"").submenu = m
+    for (title,selector,key) in items {m.addItem(withTitle:title,action:NSSelectorFromString(selector),keyEquivalent:key)}
+}
+addMenu("Dial",[("Quit Dial","terminate:","q")])
+addMenu("Edit",[("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")])
+addMenu("Window",[("Minimize","performMiniaturize:","m"),("Full Screen","toggleFullScreen:","f"),("Close","performClose:","w")])
+menu.item(at:2)?.submenu?.addItem(withTitle:"Return from YouTube",action:#selector(Host.backFromTV),keyEquivalent:"").target=host
+let xboxMenu=NSMenu(title:"Xbox")
+menu.addItem(withTitle:"Xbox",action:nil,keyEquivalent:"").submenu=xboxMenu
+xboxMenu.addItem(withTitle:"Xbox Remote Play · 02",action:#selector(Host.tuneXbox),keyEquivalent:"2").target=host
+xboxMenu.addItem(withTitle:"Retry Remote Play",action:#selector(Host.retryXbox),keyEquivalent:"").target=host
+xboxMenu.addItem(withTitle:"Return to Guide",action:#selector(Host.leaveXbox),keyEquivalent:"").target=host
+xboxMenu.addItem(withTitle:"Forget Preferred Console",action:#selector(Host.forgetConsole),keyEquivalent:"").target=host
+app.mainMenu = menu
+host.start()
+let observer = NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:host.window,queue:.main){_ in NSApp.terminate(nil)}
+app.activate(ignoringOtherApps:true)
+app.run()
