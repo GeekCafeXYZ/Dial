@@ -22,6 +22,13 @@ import Foundation
             guard ok,count>0,total==(force ? 1:0),force || lastCount==count else {throw NSError(domain:"EPG integration",code:total)}
             lastCount=count
         }
+        let pluto="PlutoTV/ca#62e925bc68d18a00077bb990"
+        var found=false
+        let regional=try await direct.run(ids:[pluto],force:true,root:root,folder:work){ event in
+            if event["id"] as? String==pluto,let rows=event["rows"] as? [[Any]] {found = !rows.isEmpty}
+        }
+        precondition(regional && found)
+        print("PASS regional Pluto Canada schedule by native station ID")
         let cancelled=try await direct.run(ids:ids,force:true,root:root,folder:work){ event in
             if event["total"] != nil { direct.stop() }
         }

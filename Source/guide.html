@@ -459,6 +459,7 @@ let tvOpen=false
 $('youtubeTV').onclick=()=>{
  if(tvOpen||xboxOpen||submitting)return
  if(active&&index>=0)preview()
+ pendingIPResume=''
  tvOpen=true
  $('notice').textContent=''
  window.webkit.messageHandlers.lineup.postMessage('youtubeTV')
@@ -472,6 +473,7 @@ function tvReturned(message=''){
 let xboxOpen=false
 function launchXbox(){
  if(tvOpen||xboxOpen||submitting)return
+ pendingIPResume=''
  xboxOpen=true
  if($('settings').open)$('settings').close()
  if($('laterBox').open)$('laterBox').close()
@@ -585,7 +587,7 @@ function ipStatus(note=''){
  const n=ipSelected.length
  $('ipCount').textContent=n?String(n):'Off'
  $('ipSummary').textContent=n?n+' selected  ·  '+ipRows.length+' channels':'Choose countries and providers'
- $('ipStatus').textContent=note||(!n?'All playlists are off':ipRows.length+' channels  ·  '+ipRows.filter(c=>c.schedule.length).length+' with listings')
+ $('ipStatus').textContent=note||(!n?'All playlists are off':ipRows.length+' channels  ·  '+ipRows.filter(c=>c.schedule.some(([s,e])=>s<=sec()&&sec()<e)).length+' with listings now')
 }
 function ipMenu(){
  const area=$('ipList'),q=$('ipFind').value.toLowerCase().trim()
@@ -714,7 +716,11 @@ function parseIPTV(text,file){
    const tvg=line.match(/\btvg-id="([^"]+)"/i)?.[1]||''
    const id='iptv:'+(tvg||url.split('?')[0])
    const playlistLogo=line.match(/\btvg-logo="([^"]+)"/i)?.[1]
-   rows.push({id,tvg,playlistLogo,name,file,iptv:true,videos:[],schedule:[],stream:{id,name,iptv:true,url,live:true,start:null,end:Infinity}})
+   const region=file.match(/^([a-z]{2})_pluto\.m3u$/)?.[1]
+   const pluto=region&&url.match(/\/plu-([a-f0-9]{24})\.m3u8(?:\?|$)/i)?.[1]
+   const regional=pluto?'PlutoTV/'+region+'#'+pluto:''
+   const resumeKey=regional?'iptv:'+regional:id
+   rows.push({id,tvg,regional,resumeKey,playlistLogo,name,file,iptv:true,videos:[],schedule:[],stream:{id,name,iptv:true,url,live:true,start:null,end:Infinity}})
  }
  return rows
 }
@@ -724,7 +730,9 @@ function applyIPTV(){
  ipRows=[]
  for(const f of ipSelected)for(const c of ipLists.get(f)||[]){
    if(seen.has(c.id)){
-     const urls=seen.get(c.id).stream.urls
+     const existing=seen.get(c.id)
+     if(c.regional&&!existing.regional)existing.regional=c.regional
+     const urls=existing.stream.urls
      if(!urls.includes(c.stream.url))urls.push(c.stream.url)
      continue
    }
@@ -734,7 +742,7 @@ function applyIPTV(){
  channels=combineGuide(channels)
  if(focus){padRow=channels.findIndex(c=>c.id===focus);if(padRow<0)padRow=null}
  if(current?.iptv){
-   index=channels.findIndex(c=>c.id===current.id)
+   index=channels.findIndex(c=>c.id===current.id||(current.regional&&c.regional===current.regional))
    if(index<0){
      closeMusic()
      if(document.body.classList.contains('wide'))setCinema(false)
@@ -764,10 +772,11 @@ function ipGuidePaint(){
 function ipGuideEvent(revision,event){
  const run=ipGuideRun
  if(!run||revision!==ipRevision||revision!==run.revision)return
- const row=run.byID.get(event.id)
+ const row=event.id&&run.byID.get(event.id)
  if(row&&event.rows?.length){
-   row.direct=combineListings(event.rows,row.direct||[])
-   row.schedule=combineListings(row.direct,row.schedule)
+   if(event.id===row.regional)row.regionGuide=event.rows
+   else row.direct=combineListings(event.rows,row.direct||[])
+   row.schedule=combineListings(row.regionGuide||[],combineListings(row.direct||[],row.schedule))
    if(!run.timer)run.timer=setTimeout(()=>{
      run.timer=null
      if(run===ipGuideRun)ipGuidePaint()
@@ -780,18 +789,18 @@ function ipGuideEvent(revision,event){
  }
  if(event.complete)run.complete=true
 }
-async function loadIPGuides(ids,revision,force){
+async function loadIPGuides(ids,revision,force,regionIDs=[]){
  const bridge=window.webkit.messageHandlers.iptv
- const run=ipGuideRun={revision,byID:new Map(ipRows.map(c=>[c.tvg,c])),previous:new Map(ipRows.map(c=>[c.tvg,c.schedule]))}
+ const run=ipGuideRun={revision,byID:new Map(ipRows.flatMap(c=>[[c.tvg,c],[c.regional,c]])),previous:new Map(ipRows.map(c=>[c.id,c.schedule]))}
  const bar=$('ipProgress')
  bar.hidden=false;bar.removeAttribute('value')
  ipStatus('Matching channels to programme providers…')
- const request=action=>bridge.postMessage({action,ids,revision,force})
- const fallback=request('community').then(data=>{
+ const request=action=>bridge.postMessage({action,ids:action==='direct'?[...regionIDs,...ids]:ids,revision,force})
+ const fallback=(ids.length?request('community'):Promise.resolve({})).then(data=>{
    if(revision!==ipRevision)return
    for(const c of ipRows){
-     c.schedule=combineListings(c.direct||[],data[c.tvg]||[])
-     if(!c.schedule.length)c.schedule=combineListings([],run.previous.get(c.tvg)||[])
+     c.schedule=combineListings(c.regionGuide||[],combineListings(c.direct||[],data[c.tvg]||[]))
+     if(!c.schedule.length)c.schedule=combineListings([],run.previous.get(c.id)||[])
    }
    ipGuidePaint()
  })
@@ -806,6 +815,15 @@ async function savedPlaylist(file,options={}){
  try{return await window.webkit.messageHandlers.iptv.postMessage({action:'playlist',file,...options})}
  catch{return ''}
 }
+function resumeIPTV(){
+ const key=pendingIPResume
+ pendingIPResume=''
+ if(!key||lastChannel!==key||active||xboxOpen||tvOpen||submitting)return
+ const i=channels.findIndex(c=>c.iptv&&(c.resumeKey||c.id)===key&&resumable(c))
+ if(i<0)return
+ selectChannel(i)
+ $('grid').querySelector('.station.chosen')?.scrollIntoView({block:'nearest'})
+}
 async function refreshIPTV(force,manual=false){
  if(ipGuideRun){
    clearTimeout(ipGuideRun.timer)
@@ -818,6 +836,22 @@ async function refreshIPTV(force,manual=false){
  for(const f of ipLists.keys())if(!ipSelected.includes(f)){ipLists.delete(f);savedPlaylist(f,{remove:true})}
  if(!force||!ipSelected.length)applyIPTV()
  if(!ipSelected.length){ipStatus();return}
+ // A saved stream can start from its cached playlist before the network refresh completes.
+ if(pendingIPResume){
+   const key=pendingIPResume
+   const region=key.match(/^iptv:PlutoTV\/([a-z]{2})#/)
+   for(const file of ipSelected){
+     if(region&&file!==region[1]+'_pluto.m3u')continue
+     const rows=parseIPTV(await savedPlaylist(file),file)
+     if(revision!==ipRevision)return
+     if(!pendingIPResume)break
+     if(!rows.some(c=>c.resumeKey===key))continue
+     ipLists.set(file,rows)
+     applyIPTV()
+     resumeIPTV()
+     break
+   }
+ }
  const request=ipRequest=new AbortController()
  const todo=ipSelected.filter(f=>force||!ipLists.has(f))
  let errors=0
@@ -849,9 +883,11 @@ async function refreshIPTV(force,manual=false){
  if(revision!==ipRevision)return
  errors+=todo.length
  applyIPTV()
- const ids=ipRows.map(c=>c.tvg).filter(Boolean)
+ resumeIPTV()
+ const ids=[...new Set(ipRows.map(c=>c.tvg).filter(Boolean))]
+ const regionIDs=ipRows.map(c=>c.regional).filter(Boolean)
  const warning=errors?'  ·  '+errors+' playlists unavailable or without HTTPS HLS':''
- const note=ids.length?await loadIPGuides(ids,revision,manual):''
+ const note=ids.length||regionIDs.length?await loadIPGuides(ids,revision,manual,regionIDs):''
  if(revision!==ipRevision)return
  ipStatus();$('ipStatus').textContent+=warning+note
 }
@@ -1736,7 +1772,7 @@ $('hide').onclick=()=>{
  if(index<0)return
  const c=channels[index]
  if(submitting)return
- if(lastChannel===ownerId(c))rememberChannel('')
+ if(lastChannel===(c.resumeKey||ownerId(c)))rememberChannel('')
  hiddenIds.add(ownerId(c));preferences();rebuildNew();chooseAfter(index+1)
  if(c.twitch)updateLive(broadcasts)
  $('notice').textContent=c.name+' hidden. Restore in Channels → Hidden channels.'
@@ -1783,7 +1819,7 @@ $('unsubscribe').onclick=async()=>{
  const ok=await account('unsubscribe',{channel:ownerId(c)})
  if(ok===false){$('notice').textContent='';return}
  if(ok!==true)throw Error('No confirmation from YouTube.')
- if(lastChannel===ownerId(c))rememberChannel('')
+ if(lastChannel===(c.resumeKey||ownerId(c)))rememberChannel('')
  removedInSync.add(ownerId(c))
  liveSources=liveSources.filter(x=>x.id!==ownerId(c))
  broadcasts=broadcasts.filter(x=>x.owner!==ownerId(c));saveLive()
@@ -2263,17 +2299,18 @@ function play(){
  if(shown.live){player.loadVideoById({videoId:shown.id});return}
  player.loadVideoById({videoId:shown.id,startSeconds:replay?0:Math.max(0,sec()-shown.start)})
 }
-let lastChannel=''
+let lastChannel='',pendingIPResume=''
 function rememberChannel(id){
  if(lastChannel===id)return
  lastChannel=id
  window.webkit.messageHandlers.lineup.postMessage('last:'+id)
 }
 function resumable(c){
- return c!==xboxChannel&&!c.stream&&!samples.includes(c)&&available(c)
+ return c!==xboxChannel&&(!c.stream||c.iptv)&&!samples.includes(c)&&available(c)
 }
 function tune(i,v=null){
- if(resumable(channels[i]))rememberChannel(channels[i].id)
+ pendingIPResume=''
+ if(resumable(channels[i]))rememberChannel(channels[i].resumeKey||channels[i].id)
  if(channels[i].stream)v=null
  index=i;active=true;replay=!!v;shown=v||at(channels[i],sec());$('notice').textContent=''
  offset=0;details();updateSelection()
@@ -2380,7 +2417,7 @@ function use(list,resumeID=''){
  $('mine').setAttribute?.('aria-pressed',String(list!==samples))
  newChannel.anchor=newsChannel.anchor=null;newsChannel.videos=[];index=-1;rebuildNew(list)
  channels=listWithLater(list);armed=null;index=channels.findIndex(available);offset=0;$('filter').value='';$('notice').textContent=''
- const resume=resumeID?channels.findIndex(c=>c.id===resumeID&&resumable(c)):-1
+ const resume=resumeID?channels.findIndex(c=>(c.resumeKey||c.id)===resumeID&&resumable(c)):-1
  if(resume>=0){
   selectChannel(resume)
   $('grid').querySelector('.station.chosen')?.scrollIntoView({block:'nearest'})
@@ -2569,6 +2606,7 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
  musicRows=parseMusic(stations)
  showSize(size)
  lastChannel=resumeID
+ pendingIPResume=ipSelected.length&&resumeID.startsWith('iptv:')?resumeID:''
  liveCache=cache
  pinLater=true
  laterChannel.videos=theLaterVideos(later)

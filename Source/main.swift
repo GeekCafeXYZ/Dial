@@ -402,7 +402,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         if s.hasPrefix("last:") {
             let id=String(s.dropFirst(5))
             if id.isEmpty {d.removeObject(forKey:"lastChannel")}
-            else if id=="WL" || id=="dial-new" || id=="dial-news" || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
+            else if (id.hasPrefix("iptv:") && id.utf8.count<=4096) || id=="WL" || id=="dial-new" || id=="dial-news" || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
                 d.set(id,forKey:"lastChannel")
             }
             return

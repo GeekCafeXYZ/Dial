@@ -838,3 +838,34 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS guide priority, seven-day window, progress and stale download rejection")
+js.evaluateScript(#"""
+{
+ const oldCreate=document.createElement
+ document.createElement=tag=>tag!=='video'?node():Object.assign(node(),{
+   play(){return Promise.resolve()},pause(){},load(){},remove(){},removeAttribute(){}})
+ const file='ca_pluto.m3u',url='https://jmp2.uk/plu-62e925bc68d18a00077bb990.m3u8'
+ const raw='#EXTM3U\n#EXTINF:-1 tvg-id="",48 Hours\n'+url+'\n#EXTINF:-1 tvg-id="Second.ca@SD",Second\nhttps://cdn.example.org/second.m3u8'
+ const list=parseIPTV(raw,file),key='iptv:PlutoTV/ca#62e925bc68d18a00077bb990'
+ const messages=[]
+ window.webkit.messageHandlers.lineup.postMessage=s=>messages.push(s)
+ assert(list[0].resumeKey===key&&list[1].resumeKey==='iptv:Second.ca@SD')
+ ipSelected=[file];ipLists.set(file,list);applyIPTV()
+ selectChannel(channels.indexOf(ipRows[0]))
+ assert(messages.includes('last:'+key)&&musicPlayer.src===url)
+ closeMusic();ipRows=[];ipLists.clear();ipSelected=[]
+ boot([],{musicEnabled:false},[],null,key)
+ assert(!active)
+ ipSelected=[file];pendingIPResume=key
+ ipLists.set(file,[list[1],list[0]])
+ applyIPTV();resumeIPTV()
+ assert(active&&musicPlayer.src===url&&channels[index].number===4001&&!pendingIPResume)
+ pendingIPResume=key
+ selectChannel(channels.indexOf(ipRows[0]));resumeIPTV()
+ assert(shown.name==='Second'&&lastChannel==='iptv:Second.ca@SD')
+ closeMusic();active=false;lastChannel=pendingIPResume=key;hiddenIds.add(list[0].id)
+ resumeIPTV();assert(!active&&!pendingIPResume)
+ hiddenIds.clear()
+ document.createElement=oldCreate
+}
+"""#)
+print("PASS IPTV saved station, delayed resume after reorder, user override, hidden station and Pluto native ID")

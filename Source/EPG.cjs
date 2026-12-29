@@ -46,6 +46,67 @@ async function fetchDay(id,source,date){
  } catch {unavailable.set(site,(unavailable.get(site)||0)+1);return []}
  finally{clearTimeout(timer)}
 }
+// IPTV-ORG's i.mjh.nz adapter publishes a single XMLTV document per Pluto region.
+// Match its native IDs even when the IP television playlist omits xmltv_id.
+function regionalRows(xml,region,wanted,now){
+ const parser=require('sax').parser(true)
+ const rows=new Map()
+ function stamp(text){
+   const match=text?.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\s*([+-]\d{4})?$/)
+   if(!match)return 0
+   const [,y,m,d,h,mi,s,z]=match
+   return Date.parse(y+'-'+m+'-'+d+'T'+h+':'+mi+':'+s+(z||'Z'))/1000
+ }
+ let id='',start,end,title,reading=false
+ parser.onopentag=({name,attributes:a})=>{
+   if(name==='programme'){
+     id=region+'#'+a.channel
+     if(!wanted.has(id)){id='';return}
+     start=stamp(a.start);end=stamp(a.stop);title=''
+   }else if(name==='title'&&id&&!title)reading=true
+ }
+ parser.ontext=parser.oncdata=text=>{if(reading)title+=text.slice(0,300)}
+ parser.onclosetag=name=>{
+   if(name==='title')reading=false
+   if(name==='programme'&&id){
+     if(end>now-3600&&start>0&&start<now+7*86400&&end>start&&title.trim()){
+       if(!rows.has(id))rows.set(id,[])
+       rows.get(id).push([start,end,title.trim()])
+     }
+     id=''
+   }
+ }
+ parser.write(xml).close()
+ return rows
+}
+async function regionalGuides(ids,cache,now,force){
+ const regions=new Map()
+ for(const id of ids){
+   if(!/^PlutoTV\/[a-z]{2}#[a-f0-9]{24}$/.test(id))continue
+   const region=id.split('#')[0]
+   if(!regions.has(region))regions.set(region,new Set())
+   regions.get(region).add(id)
+ }
+ for(const [region,wanted] of regions){
+   let refresh=force
+   for(const id of wanted){
+     const old=cache.get(id)
+     if(old?.rows.length)emit({id,rows:old.rows})
+     if(!old||now-old.time>=3600||!old.rows.some(([s,e])=>s<=now&&e>now))refresh=true
+   }
+   if(!refresh)continue
+   try{
+     const {data}=await require('axios').get('https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/'+region+'.xml',
+       {timeout:25000,responseType:'text',maxContentLength:96*1024*1024})
+     for(const [id,rows] of regionalRows(data,region,wanted,now)){
+       rows.sort((a,b)=>a[0]-b[0])
+       cache.set(id,{time:now,rows})
+       emit({id,rows})
+     }
+   }catch{ /* Keep the previous regional schedule and try channel mappings below. */ }
+ }
+ return regions.size
+}
 async function run({ids,force}){
  const now=Math.floor(Date.now()/1000),today=dayjs.utc().startOf('day')
  const jobs=[],cache=new Map()
@@ -61,6 +122,7 @@ async function run({ids,force}){
  }
  let done=0,lastSave=Date.now()
  const unique=[...new Set(ids)]
+ if(await regionalGuides(unique,cache,now,force))save()
  for(const id of unique){
    const list=sources(id)
    if(!list.length)continue
@@ -109,4 +171,4 @@ if(require.main===module){
  const request=JSON.parse(fs.readFileSync(0,'utf8'))
  run(request).then(()=>process.stdout.write('',()=>process.exit(0))).catch(()=>process.exit(1))
 }
-module.exports={run,sources,grabber,fetchDay}
+module.exports={run,sources,grabber,fetchDay,regionalRows}
