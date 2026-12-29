@@ -68,10 +68,31 @@ import WebKit
         guard info["client_id"] as? String == token.client,scopes.split(separator:" ").allSatisfy({granted.contains(String($0))}) else{throw Problem("Reconnect Twitch and approve both read permissions.")}
         return info
     }
+    // Keep the fresh Keychain read, single-use exchange and durable write together
+    // even when two installed copies are running. The file contains no credentials.
+    private func renewalLock() throws -> Int32 {
+        let path=FileManager.default.temporaryDirectory.appendingPathComponent("ca.dforward.dial.twitch.lock").path
+        let fd=open(path,O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW,0o600)
+        guard fd>=0 else{throw Problem("Unable to start Twitch renewal. Dial will retry automatically.")}
+        guard flock(fd,LOCK_EX | LOCK_NB)==0 else{
+            close(fd)
+            throw Problem("Twitch is updating in another window. Dial will retry automatically.")
+        }
+        return fd
+    }
     private func live(_ input:JSON) async throws -> JSON {
         guard let token=try await login() else{throw Problem("Connect your Twitch account.")}
         do {return try await listings(input,token)}
         catch let error as HTTP where error.code==401 {
+            // A single Helix endpoint can reject a request with a valid session.
+            if error.stage != "validate" {
+                do {
+                    _=try await validate(token)
+                    return try await listings(input,token)
+                } catch let check as HTTP where check.code==401 && check.stage=="validate" {}
+            }
+            let fd=try renewalLock()
+            defer {close(fd)}
             // Recheck the shared item before consuming a one-time token.
             guard var latest=try await login(fresh:true) else{throw Problem("Connect your Twitch account.")}
             if latest==token {
@@ -84,9 +105,16 @@ import WebKit
                         return try await listings(input,newer)
                     }
                     let reason=failure.message.lowercased()
-                    return ["reconnect":true,"clientIssue":reason.contains("client") || reason.contains("secret")]
+                    let clientIssue=reason.contains("client secret") || reason.contains("invalid client") || reason.contains("invalid_client")
+                    guard clientIssue || reason.contains("invalid refresh token") || reason.contains("invalid_grant") || reason.contains("revoked") else {throw failure}
+                    return ["reconnect":true,"clientIssue":clientIssue]
                 }
-                latest=try await save(response,client:token.client,previous:token)
+                do {latest=try await save(response,client:token.client,previous:token)}
+                catch {
+                    // Retry the write immediately, before a restart can lose the new pair.
+                    guard unsaved != nil,let restored=try await login(fresh:true) else{throw error}
+                    latest=restored
+                }
             }
             return try await listings(input,latest)
         }
@@ -171,7 +199,9 @@ import WebKit
             case "poll":
                 guard let p=pending,p.until>Date() else{throw Problem("Twitch code expired. Connect again.")}
                 do {
-                    let previous=try await login()
+                    let fd=try renewalLock()
+                    defer {close(fd)}
+                    let previous=try await login(fresh:true)
                     let response=try await request(auth+"token",["client_id":p.client,"device_code":p.code,"scopes":scopes,"grant_type":"urn:ietf:params:oauth:grant-type:device_code"],post:true)
                     _=try await save(response,client:p.client,previous:previous)
                     pending=nil
@@ -184,6 +214,8 @@ import WebKit
                 pending=nil
                 return [:]
             case "disconnect":
+                let fd=try renewalLock()
+                defer {close(fd)}
                 try await Vault.put(vaultKey,nil);unsaved=nil;pending=nil;photos.removeAll()
                 defaults.removeObject(forKey:"twitchExtra");defaults.removeObject(forKey:"twitchPaid")
                 return [:]

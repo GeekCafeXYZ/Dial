@@ -2310,7 +2310,6 @@ function manuallyVisible(c){return !hiddenIds.has(ownerId(c))&&!(c.iptv&&ipHidde
 function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
- for(const id of ['live','restart','cc','playToggle'])$(id).hidden=!!c?.adult
  $('hide').textContent=c?.adult?'Delete Channel':'Hide channel'
  $('creator').hidden=!creatorID(c)
  $('unsubscribe').hidden=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch
@@ -2438,6 +2437,11 @@ function padChannel(step){
  }
 }
 function pausePad(){
+ if(pageOpen&&shown?.adult){
+   $('notice').textContent=''
+   window.webkit.messageHandlers.lineup.postMessage({toggleAdult:true})
+   return
+ }
  if(musicPlayer){
  const video=musicPlayer
  if(video.paused)video.play().catch(()=>musicFailure(video))
@@ -3050,7 +3054,7 @@ function openPage(){
  $('screen').replaceChildren()
  pageOpen=true
  if(shown.adult){
-   $('cc').disabled=true
+   $('cc').disabled=true;$('playToggle').textContent='Play / Pause'
    $('notice').textContent=''
    layoutPage({adultKey:shown.id.slice(3),length:shown.len,seconds:replay?0:Math.max(0,Math.floor(sec()-shown.start))})
    return

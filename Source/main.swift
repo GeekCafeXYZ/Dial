@@ -222,6 +222,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     }
     private var watchPage:WKWebView?
     private var adultPlayer=false
+    private var adultRequest:URLRequest?
     // Fit the whole YouTube player, with its own controls, in both the guide preview and fullscreen.
     private let watchStyle = """
     if(location.origin==='https://www.youtube.com' && location.pathname==='/watch'){
@@ -260,7 +261,22 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     """
 
     private func watchMessage(_ data:[String:Any],_ host:WKWebView){
+        if data["toggleAdult"] as? Bool == true,adultPlayer,let page=watchPage {
+            page.callAsyncJavaScript("""
+                const video=document.querySelector('video')
+                if(!video || video.error || video.networkState===3)return false
+                if(video.paused)await video.play()
+                else video.pause()
+                return true
+                """,arguments:[:],in:nil,in:.defaultClient){ [weak self,weak page] result in
+                    guard let self,let page,self.watchPage===page,let request=self.adultRequest else{return}
+                    if case .success(let playing)=result,playing as? Bool==true{return}
+                    page.load(request)
+                }
+            return
+        }
         if data["close"] as? Bool == true {
+            adultRequest=nil
             watchPage?.stopLoading()
             watchPage?.removeFromSuperview()
             watchPage=nil
@@ -269,7 +285,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         var destination:URL?
         let adult=data["adultKey"] as? String
         if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
-            destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
+            destination=URL(string:"https://www.pornhub.com/embed/"+key)
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
@@ -290,9 +306,11 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
                 var script=watchStyle
                 if adultPlayer {
-                    guard let file=Bundle.main.url(forResource:"AdultPlayback",withExtension:"js"),
-                          let source=try? String(contentsOf:file,encoding:.utf8) else{return}
-                    script=source+"(\(offset),\(data["length"] as? Int ?? 0))"
+                    script=""
+                    if let file=Bundle.main.url(forResource:"AdultPlayback",withExtension:"js"),
+                          let source=try? String(contentsOf:file,encoding:.utf8) {
+                        script=source+"(\(offset),\(data["length"] as? Int ?? 0))"
+                    }
                 }
                 let style=WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.defaultClient)
                 config.userContentController.addUserScript(style)
@@ -301,7 +319,18 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 host.addSubview(page)
                 watchPage=page
             }
-            watchPage?.load(URLRequest(url:url))
+            let request=URLRequest(url:url)
+            adultRequest=adultPlayer ? request:nil
+            watchPage?.load(request)
+            if adultPlayer,let page=watchPage {
+                DispatchQueue.main.asyncAfter(deadline:.now()+12){ [weak self,weak host,weak page] in
+                    guard let self,let page,self.watchPage===page else{return}
+                    page.evaluateJavaScript("Array.from(document.querySelectorAll('video')).some(v=>v.currentTime>0 || (!v.paused && v.readyState>=2))"){ [weak self,weak page,weak host] value,_ in
+                        guard let page,self?.watchPage===page,value as? Bool != true else{return}
+                        host?.evaluateJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent='Press Play / Pause to retry or use Open site in Settings to check access.'")
+                    }
+                }
+            }
         }
         guard let page=watchPage,let rect=data["rect"] as? [Double],rect.count==4 else{return}
         page.wantsLayer=true
