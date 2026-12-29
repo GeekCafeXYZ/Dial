@@ -407,6 +407,35 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     func webView(_ page:WKWebView,didFinish navigation:WKNavigation!){
         if page===watchPage {sizeWatchPage(page)}
     }
+    @objc func restoreGuideBackup(){
+        guard let view=guideView,window.contentView===view,window.attachedSheet==nil else{return}
+        let panel=NSOpenPanel()
+        panel.allowedContentTypes=[.propertyList]
+        panel.prompt="Restore Guide"
+        panel.message="Choose a Dial preferences backup. Only YouTube channel listings will be restored to an empty guide."
+        panel.beginSheetModal(for:window){[weak self,weak view] response in
+            guard response == .OK,let url=panel.url,let self,let view else{return}
+            do {
+                let raw=try DialPreferences.guideBackup(url)
+                view.callAsyncJavaScript("return !busy && !submitting && !saved.length",arguments:[:],in:nil,in:.page){result in
+                    let prefs=DialPreferences.store
+                    let existing=prefs.string(forKey:"channels") ?? "[]"
+                    guard (try? result.get()) as? Bool == true,existing=="[]" else{
+                        self.restoreWarning("Wait for sync to finish. Restore is only available when the saved guide is empty.")
+                        return
+                    }
+                    prefs.set(raw,forKey:"channels")
+                    guard prefs.synchronize() else{self.restoreWarning("macOS could not save the guide.");return}
+                    view.callAsyncJavaScript("restore(JSON.parse(raw)); $('status').textContent='Guide restored from backup.'",arguments:["raw":raw],in:nil,in:.page,completionHandler:nil)
+                }
+            } catch { self.restoreWarning("Choose a Dial preferences file with a saved YouTube guide.") }
+        }
+    }
+    private func restoreWarning(_ message:String){
+        let alert=NSAlert()
+        alert.messageText=message
+        alert.beginSheetModal(for:window)
+    }
     func start(){
         let c = WKWebViewConfiguration()
         let account=Account()
@@ -565,6 +594,10 @@ addMenu("Dial",[("Quit Dial","terminate:","q")])
 addMenu("Edit",[("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")])
 addMenu("Window",[("Minimize","performMiniaturize:","m"),("Full Screen","toggleFullScreen:","f"),("Close","performClose:","w")])
 menu.item(at:2)?.submenu?.addItem(withTitle:"Return to Guide",action:#selector(Host.backFromTV),keyEquivalent:"").target=host
+let restoreItem=NSMenuItem(title:"Restore Guide from Backup…",action:#selector(Host.restoreGuideBackup),keyEquivalent:"i")
+restoreItem.keyEquivalentModifierMask=[.command,.shift]
+restoreItem.target=host
+menu.item(at:0)?.submenu?.insertItem(restoreItem,at:0)
 let xboxMenu=NSMenu(title:"Xbox")
 menu.addItem(withTitle:"Xbox",action:nil,keyEquivalent:"").submenu=xboxMenu
 xboxMenu.addItem(withTitle:"Xbox Remote Play · 02",action:#selector(Host.tuneXbox),keyEquivalent:"2").target=host
