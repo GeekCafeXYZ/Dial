@@ -180,6 +180,37 @@ actor IPTVGuides {
     }
 }
 
+// The guide explicitly collects each page. A completed process cannot overtake its last listings.
+@MainActor final class GuideDelivery {
+    typealias Reply = (Any?,String?) -> Void
+    let revision:Int
+    private var queue=[[String:Any]]()
+    private var waiting:Reply?
+    private var finished:Bool?
+    init(_ revision:Int){self.revision=revision}
+    func append(_ event:[String:Any]){
+        guard finished == nil else {return}
+        queue.append(event)
+        deliver()
+    }
+    func finish(_ success:Bool){
+        finished=success
+        deliver()
+    }
+    func next(_ reply:@escaping Reply){
+        guard waiting == nil else {reply(nil,"Duplicate guide request");return}
+        waiting=reply
+        deliver()
+    }
+    private func deliver(){
+        guard let reply=waiting,!queue.isEmpty || finished != nil else {return}
+        waiting=nil
+        let batch=Array(queue.prefix(48))
+        queue.removeFirst(batch.count)
+        reply(["events":batch,"finished":finished != nil && queue.isEmpty,"success":finished == true],nil)
+    }
+}
+
 @MainActor final class IPTVHandler:NSObject,WKScriptMessageHandlerWithReply {
     private let guides = IPTVGuides()
     private let direct = DirectGuide()
@@ -187,11 +218,21 @@ actor IPTVGuides {
         super.init()
         NotificationCenter.default.addObserver(self,selector:#selector(stop),name:NSApplication.willTerminateNotification,object:nil)
     }
-    @objc private func stop(){direct.stop()}
+    private var delivery:GuideDelivery?
+    @objc private func stop(){
+        delivery?.finish(false)
+        delivery=nil
+        direct.stop()
+    }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
         guard message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host=="ca.dforward.dial",
               let request=message.body as? [String:Any],let action=request["action"] as? String else {replyHandler(nil,"Invalid guide request");return}
         if action=="cancel" { stop();replyHandler(true,nil);return }
+        if action=="next" {
+            guard let delivery,request["revision"] as? Int == delivery.revision else {replyHandler(nil,"Expired guide request");return}
+            delivery.next(replyHandler)
+            return
+        }
         if action=="playlist",let name=request["file"] as? String,
            name.range(of:"^[a-z]{2}(_[a-z0-9_]+)?[.]m3u$",options:.regularExpression) != nil,
            name.utf8.count<100 {
@@ -218,14 +259,19 @@ actor IPTVGuides {
             Task { replyHandler(await guides.schedule(for:ids,force:force),nil) }
             return
         }
-        guard action=="direct",let view=message.webView else {replyHandler(nil,"No guide");return}
+        guard action=="direct" else {replyHandler(nil,"No guide");return}
+        stop()
+        let page=GuideDelivery(revision)
+        delivery=page
+        page.next(replyHandler)
         Task {
+            guard delivery===page else {return}
             do {
-                let complete=try await direct.run(ids:ids,force:force,root:Bundle.main.bundleURL.appendingPathComponent("Contents"),folder:IPTVGuides.cacheDirectory()){ [weak view] event in
-                    view?.callAsyncJavaScript("ipGuideEvent(revision,event)",arguments:["revision":revision,"event":event],in:nil,in:.page,completionHandler:nil)
+                let complete=try await direct.run(ids:ids,force:force,root:Bundle.main.bundleURL.appendingPathComponent("Contents"),folder:IPTVGuides.cacheDirectory()){ event in
+                    page.append(event)
                 }
-                replyHandler(complete,nil)
-            } catch {replyHandler(nil,"Direct programme download failed")}
+                page.finish(complete)
+            } catch {page.finish(false)}
         }
     }
 }

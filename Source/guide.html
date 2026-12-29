@@ -313,6 +313,9 @@ main{margin-bottom:15px}
 #ipSettings[open]{display:flex;flex-direction:column;gap:12px}
 #ipSettings h2{margin:0}
 #ipFind{width:100%}
+#ipHideToggle{margin:0;flex:none}
+#ipHideToggle::after{flex:none}
+@media(max-height:610px){#ipSettings{overflow-y:auto;padding:14px}#ipSettings[open]{gap:6px}#ipList{flex:none}}
 #ipList{overflow:auto;scroll-padding:8px;min-height:65px}
 #ipList button{margin:0 0 7px}
 #ipStatus{color:#99e9ec}
@@ -387,6 +390,7 @@ main{margin-bottom:15px}
 <dialog id=ipSettings aria-labelledby=ipTitle>
 <div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
 <small>Channels start at 4000. Playlists refresh hourly. Up to 7 days of listings, refreshed every 4 hours. Only HTTPS HLS streams are supported.</small>
+<button class=serviceToggle id=ipHideToggle role=switch aria-checked=false><span>Auto-hide unavailable streams<small>Hide a station if none of its feeds start. Restore it in Hidden Channels.</small></span><span class=ipState id=ipHideState>Off</span></button>
 <input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
 <small role=status id=ipStatus>All playlists are off</small>
 <progress id=ipProgress aria-label="Programme download" style="width:100%;accent-color:#83f4dc" hidden></progress>
@@ -583,6 +587,22 @@ function ipLabel(file){
  const [country,...brands]=file.slice(0,-4).split('_')
  return [ipNames?.of(country.toUpperCase())||country.toUpperCase(),...brands.map(x=>x[0].toUpperCase()+x.slice(1))].join(' · ')
 }
+let ipAutoHide=false,ipHidden=new Set()
+function ipHideLabel(){
+ $('ipHideToggle').setAttribute?.('aria-checked',String(ipAutoHide))
+ $('ipHideState').textContent=ipAutoHide?'On':'Off'
+}
+$('ipHideToggle').onclick=()=>{
+ ipAutoHide=!ipAutoHide
+ ipHideLabel()
+ if(!ipAutoHide){
+   ipHidden.clear()
+   if(index<0&&channels.some(available))chooseAfter(0)
+   else guide()
+   if($('hiddenCount').parentElement?.open)hiddenList()
+ }
+ preferences()
+}
 function ipStatus(note=''){
  const n=ipSelected.length
  $('ipCount').textContent=n?String(n):'Off'
@@ -765,9 +785,25 @@ function combineListings(primary,fallback){
  }
  return result.concat(extra).sort((a,b)=>a[0]-b[0])
 }
-function ipGuidePaint(){
- if(channels[index]?.iptv)details()
- guide()
+function ipGuidePaint(run=ipGuideRun){
+ if(!run||run!==ipGuideRun)return
+ if(run.timer){clearTimeout(run.timer);run.timer=null}
+ const dirty=run.dirty
+ if(!dirty?.size)return
+ if(dirty.has(channels[index]))details()
+ if(renderedGuide?.channels!==channels){dirty.clear();guide();return}
+ const now=sec()
+ for(const [i,row] of renderedGuide.rows){
+   const c=channels[i]
+   if(!dirty.has(c))continue
+   const track=row.querySelector('.track')
+   if(!track)continue
+   track.replaceChildren()
+   ipTrack(track,c,i,now)
+ }
+ if(padRow!=null&&dirty.has(channels[padRow]))padRebuild()
+ dirty.clear()
+ needle(true)
 }
 function ipGuideEvent(revision,event){
  const run=ipGuideRun
@@ -777,10 +813,8 @@ function ipGuideEvent(revision,event){
    if(event.id===row.regional)row.regionGuide=event.rows
    else row.direct=combineListings(event.rows,row.direct||[])
    row.schedule=combineListings(row.regionGuide||[],combineListings(row.direct||[],row.schedule))
-   if(!run.timer)run.timer=setTimeout(()=>{
-     run.timer=null
-     if(run===ipGuideRun)ipGuidePaint()
-   },1250)
+   run.dirty?.add(row)
+   if(!run.timer)run.timer=setTimeout(()=>ipGuidePaint(run),200)
  }
  if(event.total>0){
    const bar=$('ipProgress')
@@ -789,22 +823,32 @@ function ipGuideEvent(revision,event){
  }
  if(event.complete)run.complete=true
 }
+async function collectIPListings(bridge,run,ids,force){
+ const revision=run.revision
+ let page=await bridge.postMessage({action:'direct',ids,revision,force})
+ while(run===ipGuideRun&&revision===ipRevision){
+   for(const event of page.events)ipGuideEvent(revision,event)
+   if(page.finished){ipGuidePaint(run);return page.success}
+   page=await bridge.postMessage({action:'next',revision})
+ }
+ return false
+}
 async function loadIPGuides(ids,revision,force,regionIDs=[]){
  const bridge=window.webkit.messageHandlers.iptv
- const run=ipGuideRun={revision,byID:new Map(ipRows.flatMap(c=>[[c.tvg,c],[c.regional,c]])),previous:new Map(ipRows.map(c=>[c.id,c.schedule]))}
+ const run=ipGuideRun={revision,dirty:new Set(),byID:new Map(ipRows.flatMap(c=>[[c.tvg,c],[c.regional,c]])),previous:new Map(ipRows.map(c=>[c.id,c.schedule]))}
  const bar=$('ipProgress')
  bar.hidden=false;bar.removeAttribute('value')
  ipStatus('Matching channels to programme providers…')
- const request=action=>bridge.postMessage({action,ids:action==='direct'?[...regionIDs,...ids]:ids,revision,force})
- const fallback=(ids.length?request('community'):Promise.resolve({})).then(data=>{
+ const fallback=(ids.length?bridge.postMessage({action:'community',ids,revision,force}):Promise.resolve({})).then(data=>{
    if(revision!==ipRevision)return
    for(const c of ipRows){
      c.schedule=combineListings(c.regionGuide||[],combineListings(c.direct||[],data[c.tvg]||[]))
      if(!c.schedule.length)c.schedule=combineListings([],run.previous.get(c.id)||[])
+     run.dirty.add(c)
    }
    ipGuidePaint()
  })
- const [direct]=await Promise.allSettled([request('direct'),fallback])
+ const [direct]=await Promise.allSettled([collectIPListings(bridge,run,[...regionIDs,...ids],force),fallback])
  if(revision!==ipRevision)return ''
  clearTimeout(run.timer)
  bar.hidden=true
@@ -1020,13 +1064,23 @@ async function refreshMusic(){
 function closeMusic(){
  if(!musicPlayer)return
  const video=musicPlayer;musicPlayer=null
+ video.cancelStart?.()
  video.pause();video.removeAttribute('src');video.load();video.remove()
  $('cc').disabled=false;$('playToggle').textContent='▶ Play';$('notice').textContent=''
 }
-function musicFailure(video){
+function musicFailure(video,failedToStart=false){
  if(video!==musicPlayer)return
  closeMusic();active=false;armed=null
  if(document.body.classList.contains('wide'))setCinema(false)
+ const c=channels[index]
+ if(failedToStart&&ipAutoHide&&c?.iptv&&window.navigator?.onLine!==false){
+   const key=c.resumeKey||c.id
+   if(lastChannel===key)rememberChannel('')
+   ipHidden.add(key);preferences();chooseAfter(index+1)
+   if($('hiddenCount').parentElement?.open)hiddenList()
+   $('notice').textContent=c.name+' was unavailable and hidden. Restore it in Settings → Hidden Channels.'
+   return
+ }
  $('notice').textContent='Stream unavailable. Choose Go live to retry or select another station.'
  musicPoster()
 }
@@ -1044,17 +1098,25 @@ function playMusic(){
  const status=msg=>{if(video===musicPlayer)$('notice').textContent=msg}
  status(shown.iptv?'Connecting to IPTV-ORG…':'Connecting to Stingray…')
  video.onwaiting=()=>status('Buffering…')
- video.onplaying=()=>{if(video===musicPlayer){status('');$('playToggle').textContent='Ⅱ Pause'}}
+ let started=false,timer=null,canHide=!!shown.iptv
+ video.cancelStart=()=>{if(timer!==null){window.clearTimeout(timer);timer=null}}
+ video.onplaying=()=>{if(video===musicPlayer){started=true;video.cancelStart();status('');$('playToggle').textContent='Ⅱ Pause'}}
  video.onpause=()=>{if(video===musicPlayer)$('playToggle').textContent='▶ Play'}
  const sources=shown.iptv?shown.urls:[shown.url]
  function attempt(i){
    if(video!==musicPlayer)return
-   if(i>=sources.length){musicFailure(video);return}
+   video.cancelStart()
+   if(i>=sources.length){musicFailure(video,canHide&&!started);return}
    let failed=false
    const retry=()=>{if(!failed){failed=true;attempt(i+1)}}
    video.onerror=video.onended=retry
    video.src=sources[i]
-   video.play().catch(retry)
+   if(shown.iptv&&window.setTimeout)timer=window.setTimeout(retry,20000)
+   video.play().catch(error=>{
+     if(failed||video!==musicPlayer)return
+     if(error?.name==='NotAllowedError'||error?.name==='AbortError')canHide=false
+     retry()
+   })
  }
  attempt(0)
 }
@@ -1547,7 +1609,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,musicEnabled,twitchEnabled,ipSelected}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 function numberBlocked(){
@@ -1725,7 +1787,7 @@ async function recoverMissing(api,list){
  return recovered
 }
 
-function visible(c){return !hiddenIds.has(ownerId(c))}
+function visible(c){return !hiddenIds.has(ownerId(c))&&!(c.iptv&&ipHidden.has(c.resumeKey||c.id))}
 function available(c){return visible(c)&&(c.music||c.iptv||c.videos.length>0)}
 function refreshTools(){
  let c=channels[index]
@@ -1741,9 +1803,9 @@ function hiddenRows(){
 function hiddenList(){
  let box=$('hiddenList');box.replaceChildren()
  for(let c of hiddenRows()){
- let b=el(box,'button','clip','Show · '+c.name)
+ let b=el(box,'button','clip','Show · '+c.name+(ipHidden.has(c.resumeKey||c.id)?' · Unavailable':''))
  b.onclick=()=>{
- hiddenIds.delete(c.id);preferences();rebuildNew();prepareDates()
+ hiddenIds.delete(c.id);ipHidden.delete(c.resumeKey||c.id);preferences();rebuildNew();prepareDates()
  if(c.id.startsWith('twitch:')){updateLive(broadcasts);hiddenList();return}
  if(index<0&&available(c)){index=channels.indexOf(c);preview()}
  guide();hiddenList()
@@ -1849,7 +1911,7 @@ function pausePad(){
  if(musicPlayer){
  const video=musicPlayer
  if(video.paused)video.play().catch(()=>musicFailure(video))
- else video.pause()
+ else {video.cancelStart?.();video.pause()}
  return
  }
  if(pageOpen||twPlaying){if(!document.body.classList.contains('wide')){preview();guide()}return}
@@ -2601,6 +2663,9 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
 function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations=''){
  twitchEnabled=prefs.twitchEnabled!==false;twitchUI()
  musicEnabled=prefs.musicEnabled!==false;showMusicSetting()
+ ipAutoHide=prefs.ipAutoHide===true
+ ipHidden=new Set(ipAutoHide&&Array.isArray(prefs.ipHidden)?prefs.ipHidden:[])
+ ipHideLabel()
  ipSelected=Array.isArray(prefs.ipSelected)?[...new Set(prefs.ipSelected.filter(ipFile))]:[]
  ipStatus()
  musicRows=parseMusic(stations)

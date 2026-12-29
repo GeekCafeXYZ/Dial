@@ -869,3 +869,62 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS IPTV saved station, delayed resume after reorder, user override, hidden station and Pluto native ID")
+js.evaluateScript(#"""
+{
+ const create=document.createElement
+ document.createElement=tag=>tag!=='video'?node():Object.assign(node(),{
+   play(){return Promise.resolve()},pause(){},load(){},remove(){},removeAttribute(){}})
+ let timeout,stored
+ window.setTimeout=(fn,ms)=>{assert(ms===20000);timeout=fn;return 42}
+ window.clearTimeout=n=>{assert(n===42);timeout=null}
+ window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))stored=JSON.parse(s.slice(6))}
+ const c=ipRows[0],i=channels.indexOf(c)
+ c.stream.urls=['https://example.org/a.m3u8','https://example.org/b.m3u8']
+ assert(!ipAutoHide)
+ tune(i);musicPlayer.onerror();musicPlayer.onerror();assert(visible(c))
+ $('ipHideToggle').onclick();assert(ipAutoHide&&stored.ipAutoHide)
+ tune(i);musicPlayer.onerror();assert(visible(c)&&musicPlayer.src.endsWith('/b.m3u8'))
+ musicPlayer.onplaying();assert(!timeout);musicPlayer.onerror();assert(visible(c))
+ tune(i);const stale=timeout;tune(i);stale();assert(musicPlayer.src.endsWith('/a.m3u8'))
+ window.navigator={onLine:false}
+ timeout();timeout();assert(visible(c))
+ window.navigator.onLine=true
+ tune(i);timeout();timeout()
+ assert(!visible(c)&&!lastChannel&&hiddenRows().includes(c)&&stored.ipHidden.includes(c.resumeKey))
+ const box=$('hiddenList'),buttons=[]
+ box.append=b=>buttons.push(b)
+ hiddenList();buttons.find(b=>b.textContent.includes(c.name)).onclick()
+ assert(visible(c)&&stored.ipHidden.length===0)
+ tune(i);musicPlayer.onerror();musicPlayer.onerror();assert(!visible(c))
+ const other=ipRows[1];hiddenIds.add(other.id)
+ $('ipHideToggle').onclick();assert(visible(c)&&!visible(other)&&!ipAutoHide)
+ hiddenIds.clear()
+ document.createElement=create
+}
+"""#)
+print("PASS IPTV auto-hide opt-in, fallback feeds, timeout, offline and stale errors, manual restore and toggle off")
+js.evaluateScript(#"""
+let batchesPassed=false
+async function testPages(){
+ const current=ipRows[0],i=channels.indexOf(current),t=sec()
+ let fire=null
+ globalThis.setTimeout=fn=>{fire=fn;return 1}
+ globalThis.clearTimeout=()=>{fire=null}
+ current.schedule=[]
+ const track={children:[],append(b){this.children.push(b)},replaceChildren(){this.children=[]}}
+ renderedGuide={channels,rows:new Map([[i,{querySelector:()=>track}]])}
+ const run=ipGuideRun={revision:ipRevision,dirty:new Set(),byID:new Map([[current.id,current]])}
+ const mock={async postMessage(request){
+   if(request.action==='direct')return {events:[{id:current.id,rows:[[t-3600,t+3600,'First']]}],finished:false}
+   fire()
+   assert(track.children[0].program.name==='First')
+   return {events:[{id:current.id,rows:[[t-3600,t+3600,'Updated']]}],finished:true,success:true}
+ }}
+ const ok=await collectIPListings(mock,run,[current.id],false)
+ assert(ok&&track.children[0].program.name==='Updated'&&!run.timer)
+ batchesPassed=true
+}
+testPages().catch(e=>{batchesPassed=e.toString()+' '+e.stack})
+"""#)
+guard js.evaluateScript("batchesPassed===true")!.toBool() else { print(js.evaluateScript("String(batchesPassed)")!.toString()!);exit(1) }
+print("PASS incremental EPG track redraw before completion and final page flush")

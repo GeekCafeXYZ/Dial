@@ -1,4 +1,4 @@
-Dial 0.9.45 • Apple silicon Mac
+Dial 0.9.46 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -150,3 +150,6 @@ https://github.com/iptv-org/epg/blob/master/GUIDES.md
 
 Starting in 0.9.45, tune an IPTV-ORG station once to remember it. Dial opens its live stream on the next launch, even if its channel number changes. Hidden or removed stations are skipped. Choosing another channel during startup cancels pending resume.
 Pluto TV playlists use native channel IDs to match regional XMLTV listings, including stations without a tvg-id. Regional listings are refreshed hourly. Their time window varies by region and can be shorter than seven days.
+
+Settings → IPTV-ORG → Auto-hide unavailable streams is off by default. Dial checks a station when you tune it. If no feed starts within 20 seconds per attempt, the station moves to Hidden Channels. Restore one there or turn the switch off to restore all automatically hidden stations. Manually hidden stations stay hidden. Missing programme listings alone never hide a station.
+Programme listings appear in the open guide as downloads arrive. You can leave Settings while the update runs.
