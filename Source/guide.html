@@ -316,6 +316,10 @@ main{margin-bottom:15px}
 #ipList{overflow:auto;scroll-padding:8px;min-height:65px}
 #ipList button{margin:0 0 7px}
 #ipStatus{color:#99e9ec}
+.avatar:has(.stationLogo){position:relative}
+.avatar.hasLogo{background:#f3f6fa!important;border-radius:9px;font-size:0!important}
+.avatar.hasLogo .stationLogo{opacity:1}
+.avatar .stationLogo{opacity:0;position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -382,7 +386,7 @@ main{margin-bottom:15px}
 </dialog>
 <dialog id=ipSettings aria-labelledby=ipTitle>
 <div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
-<small>Channels start at 4000. Listings depend on guide coverage. Only HTTPS HLS streams are supported.</small>
+<small>Channels start at 4000. Playlists refresh hourly. Programme data is cached for four hours. Only HTTPS HLS streams are supported.</small>
 <input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
 <small role=status id=ipStatus>All playlists are off</small>
 <div id=ipList></div></dialog>
@@ -624,6 +628,76 @@ $('ipDone').onclick=()=>$('ipSettings').close()
 $('ipSettings').onclose=()=>{if(padUsing)padMark($('ipManage'))}
 $('ipFind').oninput=ipMenu
 $('ipRefresh').onclick=()=>refreshIPTV(true)
+// IPTV-ORG uses channel@feed in M3U and separate channel and feed fields in logos.json.
+let stationLogos=new Map(),logoPending=false,logoRetryAt=0
+function validLogo(url){
+ return typeof url==='string'&&url.length<2048&&/^https:\/\/[a-z0-9.-]+\/[^\s]+$/i.test(url)
+}
+function logoName(name,country){
+ return 'name:'+country+':'+name.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+}
+function indexLogos(entries){
+ const result=new Map()
+ for(const item of entries){
+   if(!item?.in_use||!item.channel||!validLogo(item.url))continue
+   const key=item.channel+(item.feed?'@'+item.feed:'')
+   if(!result.has(key))result.set(key,[])
+   const choices=result.get(key)
+   if(choices.length<4&&!choices.includes(item.url))choices.push(item.url)
+ }
+ for(const [id,urls] of result){
+   if(id.startsWith('name:')||id.includes('@')||!/\.[a-z]{2}$/.test(id))continue
+   const key=logoName(id.slice(0,-3),id.slice(-2))
+   result.set(key,result.has(key)?null:urls)
+ }
+ return result
+}
+function logoChoices(c,logos=stationLogos){
+ const id=c.tvg||'',base=id.split('@')[0]
+ if(!id&&c.name&&(c.music||c.file)){
+   const name=c.name.replace(/\s*\[[^\]]*\]| · Feed \d+$/g,'').trim()
+   const country=c.music?'ca':c.file.slice(0,2)
+   const key=logoName(name,country)
+   const choices=logos.has(key)?logos.get(key):logos.get(logoName(name.replace(/ channel$/i,''),country))
+   return [...new Set([c.playlistLogo,...(choices||[])].filter(validLogo))]
+ }
+ return [...new Set([c.playlistLogo,...(logos.get(id)||[]),...(logos.get(base)||[])].filter(validLogo))]
+}
+function paintLogo(a,c){
+ const choices=logoChoices(c)
+ if(!choices.length)return
+ const img=el(a,'img','stationLogo')
+ img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer'
+ img.onload=()=>a.classList.add('hasLogo')
+ img.onerror=()=>{
+   if(choices.length)img.src=choices.shift()
+   else img.remove()
+ }
+ img.src=choices.shift()
+}
+async function requestLogos(){
+ if(!window.fetch||logoPending||Date.now()<logoRetryAt)return
+ logoPending=true
+ const request=new AbortController(),timeout=setTimeout(()=>request.abort(),20000)
+ try{
+   const response=await window.fetch('https://iptv-org.github.io/api/logos.json',{signal:request.signal,credentials:'omit',referrerPolicy:'no-referrer'})
+   if(!response.ok)return
+   const logos=indexLogos(await response.json())
+   if(!logos.size)return
+   stationLogos=logos
+   logoRetryAt=Date.now()+86400000
+   for(const [i,row] of renderedGuide.rows){
+     const c=renderedGuide.channels[i]
+     if(!c?.iptv&&!c?.music)continue
+     const a=row.firstElementChild.querySelector('.avatar')
+     if(a&&!a.querySelector('img'))paintLogo(a,c)
+   }
+ }catch{ /* Retain the last catalog or the channel initials. */ }
+ finally{
+   clearTimeout(timeout);logoPending=false
+   if(logoRetryAt<=Date.now())logoRetryAt=Date.now()+900000
+ }
+}
 function parseIPTV(text,file){
  const rows=[]
  if(typeof text!=='string'||text.length>5000000||!text.trimStart().startsWith('#EXTM3U'))return rows
@@ -638,7 +712,8 @@ function parseIPTV(text,file){
    if(!name||!line.includes(','))continue
    const tvg=line.match(/\btvg-id="([^"]+)"/i)?.[1]||''
    const id='iptv:'+(tvg||url.split('?')[0])
-   rows.push({id,tvg,name,file,iptv:true,videos:[],schedule:[],stream:{id,name,iptv:true,url,live:true,start:null,end:Infinity}})
+   const playlistLogo=line.match(/\btvg-logo="([^"]+)"/i)?.[1]
+   rows.push({id,tvg,playlistLogo,name,file,iptv:true,videos:[],schedule:[],stream:{id,name,iptv:true,url,live:true,start:null,end:Infinity}})
  }
  return rows
 }
@@ -774,11 +849,12 @@ $('musicToggle').onclick=()=>{
 }
 function parseMusic(text){
  const rows=[],urls=new Set(),names=new Map()
- let title=''
+ let title='',tvg=''
  if(typeof text!=='string'||text.length>500000||!text.trimStart().startsWith('#EXTM3U'))return rows
  for(const raw of text.split(/\r?\n/)){
  const line=raw.trim()
  if(line.startsWith('#EXTINF:')){
+ tvg=line.match(/\btvg-id="([^"]+)"/i)?.[1]||''
  title=line.slice(line.indexOf(',')+1).replace(/\s*\(\d+p\)$/i,'').trim()
  continue
  }
@@ -789,7 +865,7 @@ function parseMusic(text){
  const n=(names.get(name)||0)+1;names.set(name,n)
  const label=name+(n>1?' · Feed '+n:'')
  const id='stingray:'+line.split('?')[0],number=3000+rows.length
- rows.push({id,name:label,number,music:true,videos:[],stream:{id,name:label,music:true,url:line,live:true,start:null,end:Infinity}})
+ rows.push({id,tvg,name:label,number,music:true,videos:[],stream:{id,name:label,music:true,url:line,live:true,start:null,end:Infinity}})
  }
  return rows
 }
@@ -1961,6 +2037,7 @@ function guide(){
  let a=el(b,'span','avatar',c.icon?'':c.name[0]);a.style.backgroundColor=['#ffa798','#9dcafa','#c7a2ff','#ffe08c','#8fe3cc'][i%5]
  if(c.icon){const img=el(a,'img','avatar');img.loading='lazy';img.alt='';img.onerror=()=>{a.textContent=c.name[0]};img.src=c.icon}
  if(c.music){row.classList.add('musicRow');a.textContent='♫';b.title=c.name}
+ if(c.iptv||c.music){paintLogo(a,c);if(!logoPending&&Date.now()>=logoRetryAt)requestLogos()}
  el(b,'span','clip',c.music?c.name.replace(/^Stingray /,''):c.name);b.onclick=()=>selectChannel(i)
  let tr=el(row,'div','track')
  if(c===xboxChannel){

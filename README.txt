@@ -1,4 +1,4 @@
-Dial 0.9.42 • Apple silicon Mac
+Dial 0.9.43 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 

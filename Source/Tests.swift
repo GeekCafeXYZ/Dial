@@ -801,3 +801,23 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS IPTV defaults, playlist selection, filtering, time slots, tuning, fullscreen and removal")
+js.evaluateScript(#"""
+{
+ const logos=indexLogos([
+  {channel:'Sample.ca',feed:null,in_use:true,url:'https://cdn.example.org/generic.png'},
+  {channel:'Sample.ca',feed:'HD',in_use:true,url:'https://cdn.example.org/hd.png'},
+  {channel:'Sample.ca',feed:'HD',in_use:false,url:'https://cdn.example.org/old.png'},
+  {channel:'Sample.ca',feed:'HD',in_use:true,url:'file:///private.png'}
+ ])
+ const exact=logoChoices({tvg:'Sample.ca@HD'},logos)
+ assert(exact.length===2&&exact[0].endsWith('hd.png')&&exact[1].endsWith('generic.png'))
+ assert(logoChoices({tvg:'Sample.ca@SD'},logos)[0]===exact[1])
+ assert(!logoChoices({tvg:'Unknown.ca'},logos).length)
+ assert(logoChoices({name:'Sample Channel [Geo-blocked]',file:'ca.m3u'},logos)[0]===exact[1])
+ assert(!logoChoices({name:'Sample',file:'us.m3u'},logos).length)
+ assert(parseMusic(stationList)[0].tvg==='QelloConcertsbyStingray.ca@SD')
+ const entry=parseIPTV('#EXTM3U\n#EXTINF:-1 tvg-logo="https://cdn.example.org/local.png",Local\nhttps://cdn.example.org/live.m3u8','ca.m3u')[0]
+ assert(logoChoices(entry,logos)[0].endsWith('local.png'))
+}
+"""#)
+print("PASS IPTV and Stingray logos, feed matching, HTTPS filtering and fallbacks")
