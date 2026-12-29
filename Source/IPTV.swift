@@ -6,13 +6,14 @@ struct Airing: Codable {
     let start: Int
     let end: Int
     let title: String
+    let synopsis: String?
 }
 
 // Parse XMLTV on a background executor. Keep only the near-term programme window.
 final class ScheduleParser: NSObject, XMLParserDelegate {
     private var channel = "", title = ""
     private var start = 0, end = 0
-    private var reading = false
+    private var reading = "", synopsis = ""
     private let now: Int
     var programmes: [String:[Airing]] = [:]
     init(now: Int) { self.now = now }
@@ -39,17 +40,25 @@ final class ScheduleParser: NSObject, XMLParserDelegate {
             if start > 0 && start < now+7*86400 && end > now-3600 && end > start {
                 channel = id
                 title = ""
+                synopsis = ""
+                reading = ""
             }
-        } else if name == "title" && !channel.isEmpty && title.isEmpty { reading = true }
+        } else if !channel.isEmpty && ((name == "title" && title.isEmpty) || (name == "desc" && synopsis.isEmpty)) {
+            reading = name
+        }
     }
     func parser(_ parser:XMLParser,foundCharacters string:String) {
-        if reading && title.count < 300 { title += string.prefix(300) }
+        if reading == "title" { title += string.prefix(max(0,300-title.count)) }
+        if reading == "desc" { synopsis += string.prefix(max(0,1600-synopsis.count)) }
+    }
+    func parser(_ parser:XMLParser,foundCDATA data:Data) {
+        self.parser(parser,foundCharacters:String(decoding:data,as:UTF8.self))
     }
     func parser(_ parser:XMLParser,didEndElement name:String,namespaceURI:String?,qualifiedName:String?) {
-        if name == "title" { reading = false }
+        if name == reading { reading = "" }
         if name == "programme" && !channel.isEmpty {
             title = title.trimmingCharacters(in:.whitespacesAndNewlines)
-            if !title.isEmpty { programmes[channel,default:[]].append(Airing(start:start,end:end,title:title)) }
+            if !title.isEmpty { programmes[channel,default:[]].append(Airing(start:start,end:end,title:title,synopsis:synopsis.trimmingCharacters(in:.whitespacesAndNewlines))) }
             channel = ""
         }
     }
@@ -112,7 +121,7 @@ actor IPTVGuides {
         if cached.isEmpty,let file,let data=try? Data(contentsOf:file),
            let old=try? JSONDecoder().decode([String:[Airing]].self,from:data) {
             cached=old
-            if ids.allSatisfy({cached[$0] != nil}),let modified=try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
+            if ids.allSatisfy({cached[$0]?.first?.synopsis != nil}),let modified=try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
                 lastDownload=modified
                 expires=modified.addingTimeInterval(14400)
             }
@@ -139,7 +148,7 @@ actor IPTVGuides {
         for id in ids {
             guard let rows = cached[id] else { continue }
             let items = rows.filter{$0.end > now-3600}.sorted{$0.start < $1.start}
-            if !items.isEmpty { output[id] = items.map{[$0.start,$0.end,$0.title]} }
+            if !items.isEmpty { output[id] = items.map{[$0.start,$0.end,$0.title,[String](),$0.synopsis ?? ""] as [Any]} }
         }
         return output
     }

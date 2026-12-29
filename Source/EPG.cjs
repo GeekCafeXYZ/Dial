@@ -41,7 +41,7 @@ async function fetchDay(id,source,date){
      }),
      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),22000)})
    ])
-   return rows.map(p=>[Math.floor(p.start/1000),Math.floor(p.stop/1000),String(p.titles?.[0]?.value||'').slice(0,300), (p.categories||[]).slice(0,6).map(g=>g.value).filter(Boolean)])
+   return rows.map(p=>[Math.floor(p.start/1000),Math.floor(p.stop/1000),String(p.titles?.[0]?.value||'').slice(0,300), (p.categories||[]).slice(0,6).map(g=>g.value).filter(Boolean),String(p.descriptions?.[0]?.value||'').trim().slice(0,1600)])
     .filter(([start,end,title])=>start>0&&end>start&&title)
  } catch {unavailable.set(site,(unavailable.get(site)||0)+1);return []}
  finally{clearTimeout(timer)}
@@ -57,23 +57,24 @@ function regionalRows(xml,region,wanted,now){
    const [,y,m,d,h,mi,s,z]=match
    return Date.parse(y+'-'+m+'-'+d+'T'+h+':'+mi+':'+s+(z||'Z'))/1000
  }
- let id='',start,end,title,reading='',categories=[],genre=''
+ let id='',start,end,title,description='',reading='',categories=[],genre=''
  parser.onopentag=({name,attributes:a})=>{
    if(name==='programme'){
      id=region+'#'+a.channel
      if(!wanted.has(id)){id='';return}
-     start=stamp(a.start);end=stamp(a.stop);title='';categories=[]
+     start=stamp(a.start);end=stamp(a.stop);title='';description='';reading='';categories=[]
    }else if(name==='title'&&id&&!title)reading='title'
+   else if(name==='desc'&&id&&!description)reading='desc'
    else if(name==='category'&&id&&categories.length<6){reading='category';genre=''}
  }
- parser.ontext=parser.oncdata=text=>{if(reading==='title')title+=text.slice(0,300);else if(reading==='category')genre+=text.slice(0,80)}
+ parser.ontext=parser.oncdata=text=>{if(reading==='title')title+=text.slice(0,300);else if(reading==='desc')description+=text.slice(0,1600-description.length);else if(reading==='category')genre+=text.slice(0,80)}
  parser.onclosetag=name=>{
    if(name==='category'&&reading===name&&genre.trim())categories.push(genre.trim())
    if(name===reading)reading=''
    if(name==='programme'&&id){
      if(end>now-3600&&start>0&&start<now+7*86400&&end>start&&title.trim()){
        if(!rows.has(id))rows.set(id,[])
-       rows.get(id).push([start,end,title.trim(),categories])
+       rows.get(id).push([start,end,title.trim(),categories,description.trim()])
      }
      id=''
    }
@@ -116,7 +117,7 @@ async function run({ids,force}){
  try{
    for(const [id,entry] of JSON.parse(zlib.gunzipSync(fs.readFileSync('direct.gz')))){
      if(entry.time>now-7*86400){
-       if(entry.rows.length&&entry.rows[0].length<4)entry.time=now-14401
+       if(entry.rows.length&&entry.rows[0].length<5)entry.time=now-14401
        cache.set(id,entry)
      }
    }

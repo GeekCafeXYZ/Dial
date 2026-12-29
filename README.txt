@@ -1,4 +1,4 @@
-Dial 1.0.3 • Apple silicon Mac
+Dial 1.0.4 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -130,7 +130,7 @@ swiftc -D MOCK_MANAGEMENT Account.swift Twitch.swift TwitchTests.swift -o /tmp/D
 0.9.27 • Type a channel number on the keyboard or keypad. Press Return to tune immediately or pause for 1.1 seconds. Backspace edits the number. Escape cancels pending entry. Guide tuning stays in the preview, and fullscreen tuning stays fullscreen. Channel 02 opens Xbox Remote Play. Search and settings fields keep normal text entry.
 
 DIAL CHANNELS · 03–13
-Selecting any programme in a Dial channel row tunes to what is on now. Restart plays the current programme from the beginning. Go live returns to the scheduled position.
+Select a future YouTube or IPTV programme to view its title, airtime and description when available. Scroll with Up or Down and close with B or Escape. Selecting a Dial channel or its current programme tunes to what is on now. Restart plays the current programme from the beginning. Go live returns to the scheduled position.
 Open Settings → Dial Channels to turn individual channels on or off. Hide channel in the guide turns the same switch off. All eleven are on by default. Switching one off leaves the other numbers unchanged. Each channel loops eligible uploads from the past seven days, newest first, and skips hidden creators. Themed channels use the individual video's YouTube category. Subscription category overrides only affect browsing.
 
 05  Dial Blogs     People & Blogs
@@ -163,7 +163,7 @@ For repeat local builds, provide the same valid signing identity with DIAL_SIGN_
 
 IPTV-ORG
 Open Settings → IPTV-ORG to search by country, provider or filename. Switch playlists on individually. All are off initially. Stingray Music has its own existing switch. Settings are saved locally. To remove a playlist, switch it off.
-Channels start at 4000 in subscription order. The IPTV guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Selecting a programme tunes the live channel, including when a future programme is highlighted.
+Channels start at 4000 in subscription order. The IPTV guide tab appears when channels are available. Only HTTPS HLS streams are included. Some streams may be offline or geographically restricted. Select the station or its current programme to tune in. Select a future listing for its scheduled time and any description supplied by the provider.
 Dial refreshes enabled playlists hourly. Settings → IPTV-ORG shows progress for channels with matching provider IDs. Update guide requests new listings immediately. Dial uses the IPTV-ORG provider adapters and epg-grabber to request up to seven days and fills gaps from community XMLTV feeds. Some providers offer shorter schedules. Schedule unavailable means there is no matching programme for that time.
 Dial stores playlists and schedules locally in ~/Library/Application Support/ca.dforward.dial/EPG. Cached listings are refreshed every four hours while Dial runs. Direct requests reveal the requested channel and date and your IP address to the provider. Switching off a playlist stops new requests for channels exclusive to it.
 https://github.com/iptv-org/iptv/tree/master/streams

@@ -1137,13 +1137,18 @@ js.evaluateScript(#"""
  clock=now.start+32
  preview()
  setCinema(false)
- selectChannel(i,future)
+ selectChannel(i)
  let loads=[]
  player.loadVideoById=v=>loads.push(v)
  player.getVideoData=()=>({video_id:shown.id})
  config.events.onReady()
  assert(!replay&&loads[0].videoId===now.id&&loads[0].startSeconds===32)
+ videoRecord({id:future.id,snippet:{title:future.name,description:'Creator notes'}},600)
  selectChannel(i,future)
+ assert($('showInfo').open&&$('infoText').textContent==='Creator notes'&&!cinema&&loads.length===1)
+ padAction('back')
+ assert(!$('showInfo').open&&numberBlocked()===false)
+ selectChannel(i)
  assert(cinema&&loads.length===1)
  setCinema(false)
  $('restart').onclick()
@@ -1160,9 +1165,49 @@ js.evaluateScript(#"""
  $('dialList').children[10].onclick()
  assert(channels.includes(c)&&!prefs.dialOff.includes(c.id)&&channelNumber(c,channels.indexOf(c))==='13')
  const regular=channels.findIndex(x=>x.name==='Test Creator')
- const next=at(channels[regular],at(channels[regular],sec()).end)
+ const next=at(channels[regular],at(channels[regular],sec()).start-1)
  selectChannel(regular,next)
  assert(replay&&shown.id===next.id)
 }
 """#)
 print("PASS Dial live-only selections, fullscreen, restart, return to schedule, shared hide switch, restoration and regular VOD")
+js.evaluateScript(#"""
+let popupChecks=false
+async function checkPopups(){
+ const previous=shown,selected=index
+ const programme={name:'Future',id:'abcdefghijk',start:sec()+60,end:sec()+960}
+ let finish,requests=0
+ signed=true;quotaUntil=0
+ window.webkit.messageHandlers.account={postMessage:m=>{
+   assert(m.route==='videos'&&m.params.id===programme.id)
+   requests++
+   return new Promise(r=>finish=r)
+ }}
+ const pending=selectChannel(index,programme)
+ assert($('showInfo').open&&numberBlocked()&&$('infoTitle').textContent==='Future')
+ padAction('down');assert($('infoBody').scrollTop>0)
+ padAction('back')
+ const track={children:[],append(b){this.children.push(b)}}
+ base=sec()-30
+ const station={name:'Example TV',iptv:true,schedule:[[sec()+120,sec()+7320,'Evening show',['News'],'A & B <live>']]}
+ ipTrack(track,station,index,sec())
+ track.children[1].onclick()
+ assert($('showInfo').open&&$('infoTitle').textContent==='Evening show'&&$('infoMeta').textContent.includes('News'))
+ assert($('infoTime').textContent.includes('120 min'))
+ finish(JSON.stringify({items:[{id:programme.id,snippet:{description:'From YouTube',channelTitle:'Creator'}}]}))
+ await pending
+ assert($('infoText').textContent==='A & B <live>'&&shown===previous&&index===selected)
+ padAction('select')
+ await selectChannel(index,programme)
+ assert(requests===1&&$('infoText').textContent==='From YouTube'&&$('infoMeta').textContent.includes('Creator'))
+ $('infoClose').onclick()
+ signed=false
+ await selectChannel(index,{...programme,id:'missing'})
+ assert($('infoText').textContent.includes('No YouTube description')&&shown===previous&&index===selected)
+ $('infoClose').onclick()
+ popupChecks=true
+}
+checkPopups().catch(e=>{popupChecks=String(e)+' '+e.stack})
+"""#)
+guard js.evaluateScript("popupChecks===true")!.toBool() else {print(js.evaluateScript("String(popupChecks)")!.toString()!);exit(1)}
+print("PASS future YouTube and IPTV popup, delayed response, cached description, full airtime, controller dismissal and uninterrupted playback")

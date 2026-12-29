@@ -15,6 +15,8 @@ import Foundation
                 if let n=event["total"] as? Int {total=n}
                 if let rows=event["rows"] as? [[Any]],!rows.isEmpty {
                     precondition(event["id"] as? String == ids.first)
+                    precondition(rows.allSatisfy{$0.count>=5 && $0[4] is String})
+                    print("Provider descriptions",rows.filter{($0[4] as? String)?.isEmpty==false}.count)
                     count=rows.count
                     print("Listings",count,rows.first![0],rows.last![1])
                 }
@@ -25,7 +27,11 @@ import Foundation
         let pluto="PlutoTV/ca#62e925bc68d18a00077bb990"
         var found=false
         let regional=try await direct.run(ids:[pluto],force:true,root:root,folder:work){ event in
-            if event["id"] as? String==pluto,let rows=event["rows"] as? [[Any]] {found = !rows.isEmpty}
+            if event["id"] as? String==pluto,let rows=event["rows"] as? [[Any]] {
+                found = !rows.isEmpty
+                precondition(rows.allSatisfy{$0.count>=5 && $0[4] is String})
+                print("Regional descriptions",rows.filter{($0[4] as? String)?.isEmpty==false}.count)
+            }
         }
         precondition(regional && found)
         print("PASS regional Pluto Canada schedule by native station ID")
