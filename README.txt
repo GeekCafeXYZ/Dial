@@ -1,8 +1,10 @@
-Dial 1.0.0 • Apple silicon Mac
+Dial 1.0.1 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
-SETTINGS IN 1.0.0
+SETTINGS IN 1.0.1
+IPTV logos use a slate background with edge contrast. Both YouTube management rows use the same red styling.
+If Twitch rejects renewal, open Settings → Manage Twitch and choose Reconnect Twitch. If Dial reports a client configuration issue, confirm that the Twitch app is registered as Public and enter its public Client ID. Never enter a client secret.
 YouTube → Subscription categories lets you search your subscriptions and assign a guide category on this Mac. Automatic restores video-based categories. This does not change YouTube.
 IPTV-ORG → Update guide refreshes playlists and programme data. Last updated shows the last successful data update. Hide channels with unavailable schedules is off by default. It takes effect after the guide finishes, pauses during incomplete updates and restores stations as programmes start. Stream checks and manual hides are separate.
 Twitch automatically retries temporary renewal failures and checks Keychain for newer credentials before renewing. Invalid or revoked refresh tokens still require activation.

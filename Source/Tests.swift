@@ -1054,3 +1054,28 @@ checkVersion().catch(e=>{versionChecks=String(e)+' '+e.stack})
 """#)
 guard js.evaluateScript("versionChecks===true")!.toBool() else {print(js.evaluateScript("String(versionChecks)")!.toString()!);exit(1)}
 print("PASS local category overrides, automatic reset, manual guide download, delayed and stale results, schedule filtering, return, timestamp and failure recovery")
+precondition(html.contains(".avatar.hasLogo{background:linear-gradient") && html.contains(".stationLogo{opacity:1;filter:drop-shadow"))
+precondition(html.contains("#youtubeCard :is(#ytManage,#laterManage)") && html.contains("#ytManage::after,#laterManage::after"))
+js.evaluateScript(#"""
+let renewalChecks=false
+async function checkRenewal(){
+ let calls=0
+ twitchEnabled=twConnected=true;twBusy=twReconnect=twClientIssue=false;twTimer=null
+ window.webkit.messageHandlers.twitch={postMessage:async m=>{
+   calls++
+   if(m.op==='poll')return {connected:true}
+   if(calls===1)return {reconnect:true,clientIssue:true}
+   return {name:'Test',streams:[]}
+ }}
+ await twitchAction('live')
+ assert(!$('twReconnect').hidden&&$('twRefresh').hidden&&!$('twForm').hidden&&$('twStart').hidden)
+ await twitchAction('live')
+ assert(calls===1)
+ await twitchAction('poll')
+ assert(calls===3&&!twReconnect&&!twClientIssue&&$('twReconnect').hidden&&!$('twRefresh').hidden&&$('twForm').hidden)
+ renewalChecks=true
+}
+checkRenewal().catch(e=>{renewalChecks=String(e)+' '+e.stack})
+"""#)
+guard js.evaluateScript("renewalChecks===true")!.toBool() else {print(js.evaluateScript("String(renewalChecks)")!.toString()!);exit(1)}
+print("PASS logo contrast, shared YouTube settings styles, Twitch reconnect, paused retries and recovery")

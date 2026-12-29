@@ -52,7 +52,7 @@ body.wide #categories{display:none}
 #laterBox{width:540px}
 #laterStatus{color:var(--lime)}
 .laterEmpty{width:100%;height:100%;text-align:left;color:var(--lime)}
-#laterManage{font-size:13px}
+
 #liveScan{font-size:13px;color:#ff938c}
 .liveProgram{width:100%;background:#302029;border:1px solid #753841}
 .liveProgram small{color:#ff9692;font-weight:700;letter-spacing:.4px}
@@ -194,9 +194,9 @@ dialog summary{font-weight:600;color:white}
 .settingCard,#twitchCard,#hiddenCard{padding:0;border-radius:18px;overflow:hidden;box-shadow:var(--rim),var(--lift);border:1px solid #ffffff10;background:var(--shine),#ffffff0b}
 #twitchCard{margin-top:16px;background:linear-gradient(120deg,#8e59f451,#bc90ff24);border-color:#bc90ff55}
 #twToggle,#twManage{background:transparent;border:none;border-radius:0;box-shadow:none;margin:0;--switch-color:#c397ff}
-#laterManage,#twManage,#hiddenCount{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 16px;font:600 14px -apple-system;letter-spacing:-.12px}
+#ytManage,#laterManage,#twManage,#hiddenCount{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 16px;font:600 14px -apple-system;letter-spacing:-.12px}
 #twManage{border-top:1px solid #dec6ff33;color:#f2eaff}
-#laterManage::after,#twManage::after,#hiddenCount::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto;opacity:.85}
+#ytManage::after,#laterManage::after,#twManage::after,#hiddenCount::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto;opacity:.85}
 #hiddenCount{list-style:none}
 #hiddenCount::-webkit-details-marker{display:none}
 #hiddenCount::after{margin-left:5px;transform:rotate(135deg)}
@@ -232,13 +232,11 @@ body.twitchPlaying:not(.wide) #screen{min-width:400px;min-height:300px}
 #hiddenCard{margin-bottom:0}
 .settingRow{padding:12px 16px}
 .settingRow strong,#categoryColours>span:first-child{font-size:14px;font-weight:600}
-.settingRow+.settingRow,#management,#laterManage{border-top:1px solid #ffffff20}
+.settingRow+.settingRow,#management{border-top:1px solid #ffffff20}
 .settingCopy small,.settingCard p{display:block;font-size:12px;line-height:1.4;color:#d5dfef;margin:3px 0 0}
 #settings .settingCard p{margin:-4px 16px 12px;overflow-wrap:anywhere}
 #settings .settingCard p:empty{display:none}
 #settings #status,#settings #permissionStatus{color:#ffdbac}
-#laterManage{background:transparent;box-shadow:none;border-radius:0;border-width:1px 0 0}
-#laterManage:hover{background:#ffffff16}
 .accountActions{flex:none;gap:6px;flex-wrap:wrap}
 .accountActions button,.settingsHead button{padding:8px 14px;font-size:13px}
 #sizeOptions,#guideSource{display:flex;gap:3px;padding:3px;border-radius:24px;background:#080e1c66;margin:0;width:72%;box-shadow:inset 0 1px 4px #0002}
@@ -320,8 +318,8 @@ main{margin-bottom:15px}
 #ipList button{margin:0 0 7px}
 #ipStatus{color:#99e9ec}
 .avatar:has(.stationLogo){position:relative}
-.avatar.hasLogo{background:#f3f6fa!important;border-radius:9px;font-size:0!important}
-.avatar.hasLogo .stationLogo{opacity:1}
+.avatar.hasLogo{background:linear-gradient(145deg,#52637a,#26354c)!important;border-radius:9px;font-size:0!important}
+.avatar.hasLogo .stationLogo{opacity:1;filter:drop-shadow(0 0 0.8px #ffffffd9) drop-shadow(0 1px 1px #000b)}
 .avatar .stationLogo{opacity:0;position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain}
 #categoryColours{margin:0;border:0;border-top:1px solid #ffffff20;border-radius:0;background:transparent;box-shadow:none}
 #categoryColours:hover{background-color:#ffffff0e}
@@ -335,9 +333,11 @@ main{margin-bottom:15px}
 .colourGuide .row:not(.watchRow) .slot small{color:color-mix(in srgb,var(--genre) 68%,white)}
 .colourGuide .row .slot:not(.padFocus):hover{background-color:color-mix(in srgb,var(--genre) 30%,transparent)}
 #settings #youtubeCard,#ytCategories{border-color:#ff858566;background:linear-gradient(125deg,#762632dc,#361928f7 72%),#141b2b}
-#youtubeCard #ytManage,#youtubeCard #laterManage{width:100%;border-radius:0;margin:0;border-width:1px 0 0;text-align:left;padding:12px 16px}
+#youtubeCard :is(#ytManage,#laterManage){border-radius:0;margin:0;border-width:1px 0 0;color:#ffe4e4;box-shadow:none;background:#ff626224}
+#youtubeCard :is(#ytManage,#laterManage):enabled:hover,#ytList button:not(.chosen):enabled:hover{background:#ff838338}
+#youtubeCard :is(#ytManage,#laterManage).padFocus,#ytList button.padFocus{background:#9f3949!important;color:white!important}
 #youtubeCard strong,#ytCategories h2{color:#ffe4e4}
-#youtubeCard button,#ytCategories button{background-color:#ff626224;border-color:#ff9c9c55}
+#youtubeCard button,#ytCategories button{background:#ff626224;border-color:#ff9c9c55;color:#ffe4e4}
 #settings #youtubeCard #login,#ytCategories button.chosen{background:linear-gradient(#ffc5c5,#ff8d8d);color:#291319}
 #ytCategories{width:min(590px,90vw);max-height:85vh}
 #ytCategories h2{margin:0;overflow-wrap:anywhere}
@@ -1279,7 +1279,7 @@ function playMusic(){
  attempt(0)
 }
 
-let twitchEnabled=true,twitchRows=[],twReconnect=false,twConnected=false,twBusy=false,twTimer=null,twDelay=5,twPlaying=false,twRetry=null
+let twitchEnabled=true,twitchRows=[],twReconnect=false,twClientIssue=false,twConnected=false,twBusy=false,twTimer=null,twDelay=5,twPlaying=false,twRetry=null
 const twitchCall=(op,extra={})=>window.webkit.messageHandlers.twitch.postMessage({op,...extra})
 $('twManage').onclick=()=>{
  if((!twitchEnabled||!twConnected)&&twTimer===null&&window.webkit.messageHandlers.twitch)twitchAction('status')
@@ -1301,10 +1301,11 @@ $('twToggle').onclick=()=>{
 function twitchUI(){
  $('twToggle').setAttribute?.('aria-checked',String(twitchEnabled))
  $('twState').textContent=twitchEnabled?'On':'Off'
- $('twCaption').textContent=twConnected?'Live channels from Twitch':'Connect your account in Manage Twitch'
+ $('twCaption').textContent=twReconnect?'Reconnect in Manage Twitch':twConnected?'Live channels from Twitch':'Connect your account in Manage Twitch'
  $('twToggle').disabled=twTimer!==null
 
- $('twForm').hidden=twConnected||twTimer!==null
+ $('twForm').hidden=(twConnected&&!twClientIssue)||twTimer!==null
+ $('twStart').hidden=twClientIssue
  $('twAccount').hidden=!twConnected||twTimer!==null
  $('twReconnect').hidden=!twReconnect
  $('twRefresh').hidden=twReconnect
@@ -1317,7 +1318,7 @@ function twitchRow(s){
  return {id:stream.id,owner,name:s.name,icon:s.icon,twitch:login,stream,videos:[[stream.id,stream.name,0]]}
 }
 async function twitchAction(op){
- if(twBusy||(!twitchEnabled&&op==='live'))return
+ if(twBusy||((!twitchEnabled||twReconnect)&&op==='live'))return
  twBusy=true;twitchUI()
  const status=$('twStatus')
  try{
@@ -1337,7 +1338,7 @@ async function twitchAction(op){
  twTimer=setTimeout(()=>twitchAction('poll'),twDelay*1000)
  return
  }
- twConnected=true;twReconnect=false;twTimer=null
+ twConnected=true;twReconnect=twClientIssue=false;twTimer=null
  }else if(op==='cancel'){
  clearTimeout(twTimer);twTimer=null
  await twitchCall('cancel')
@@ -1346,7 +1347,7 @@ async function twitchAction(op){
  }else if(op==='disconnect'){
  clearTimeout(twTimer);twTimer=null
  await twitchCall('disconnect')
- twReconnect=false;twFilter={paid:false,extra:''};twConnected=false;$('twExtra').value='';$('twPaid').checked=false
+ twReconnect=twClientIssue=false;twFilter={paid:false,extra:''};twConnected=false;$('twExtra').value='';$('twPaid').checked=false
  twitchRows=[];updateLive(broadcasts);status.textContent='Disconnected from Twitch on this Mac.'
  return
  }
@@ -1356,10 +1357,11 @@ async function twitchAction(op){
  const data=await twitchCall('live',filter)
  if(data.reconnect){
  twReconnect=true
- status.textContent='Twitch could not renew your sign-in. Select Reconnect Twitch to update live channels.'
+ twClientIssue=!!data.clientIssue
+ status.textContent=twClientIssue?'Check that your Twitch app is Public, enter its public Client ID above, then select Reconnect Twitch.':'Twitch declined the saved sign-in. Select Reconnect Twitch to sign in again. Your filters are saved.'
  return
  }
- twReconnect=false
+ twReconnect=twClientIssue=false
  twFilter=filter
  if(!twitchEnabled){status.textContent='Twitch channels are off.';return}
  const next=data.streams.map(twitchRow)

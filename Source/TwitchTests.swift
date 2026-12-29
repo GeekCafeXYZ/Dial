@@ -15,7 +15,9 @@ final class FakeTwitch:URLProtocol {
         case "/oauth2/device": obj=["user_code":"EXAMPLE","device_code":"test-only","expires_in":900,"interval":5]
         case "/oauth2/token":
             Self.polls+=1
-            if Self.polls>5 {status=400;obj=["message":"Invalid refresh token"]}
+            if Self.polls==6 {status=400}
+            else if Self.polls==7 {status=400;obj=["error_description":"missing client secret"]}
+            else if Self.polls>7 {status=400;obj=["message":"Invalid refresh token"]}
             else if Self.polls==5 {status=403}
             else if Self.polls==1 {status=400;obj=["message":"authorization_pending"]}
             else {obj=["access_token":"access"+String(Self.polls),"refresh_token":"refresh"+String(Self.polls)]}
@@ -79,6 +81,10 @@ final class FakeTwitch:URLProtocol {
     do { _=try await twitch.handle(["op":"live"]);preconditionFailure() }
     catch {precondition(String(describing:error).contains("retry automatically"))}
     precondition(FakeTwitch.polls==5)
+    let rejected=try await twitch.handle(["op":"live"])
+    precondition(rejected["reconnect"] as? Bool==true && rejected["clientIssue"] as? Bool==false)
+    let configError=try await twitch.handle(["op":"live"])
+    precondition(configError["reconnect"] as? Bool==true && configError["clientIssue"] as? Bool==true)
     let expired=try await twitch.handle(["op":"live"])
     precondition(expired["reconnect"] as? Bool==true)
     _=try await twitch.handle(["op":"cancel"])

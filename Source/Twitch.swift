@@ -58,7 +58,7 @@ import WebKit
         let (data,resp)=try await session.data(for:req)
         let status=(resp as? HTTPURLResponse)?.statusCode ?? 0
         let obj=(try? JSONSerialization.jsonObject(with:data)) as? JSON
-        guard status==200 else {throw HTTP(code:status,stage:URL(string:url)!.lastPathComponent,message:obj?["message"] as? String ?? "")}
+        guard status==200 else {throw HTTP(code:status,stage:URL(string:url)!.lastPathComponent,message:(obj?["message"] ?? obj?["error_description"] ?? obj?["error"]) as? String ?? "")}
         guard let obj else {throw Problem("Unexpected Twitch response. Try again.")}
         return obj
     }
@@ -75,7 +75,17 @@ import WebKit
             // Recheck the shared item before consuming a one-time token.
             guard var latest=try await login(fresh:true) else{throw Problem("Connect your Twitch account.")}
             if latest==token {
-                let response=try await request(auth+"token",["client_id":token.client,"grant_type":"refresh_token","refresh_token":token.refresh],post:true)
+                let response:JSON
+                do {
+                    response=try await request(auth+"token",["client_id":token.client,"grant_type":"refresh_token","refresh_token":token.refresh],post:true)
+                } catch let failure as HTTP where [400,401].contains(failure.code) {
+                    // Another copy can rotate the single-use token while this request is in flight.
+                    if let newer=try await login(fresh:true),newer != token {
+                        return try await listings(input,newer)
+                    }
+                    let reason=failure.message.lowercased()
+                    return ["reconnect":true,"clientIssue":reason.contains("client") || reason.contains("secret")]
+                }
                 latest=try await save(response,client:token.client,previous:token)
             }
             return try await listings(input,latest)
@@ -181,9 +191,6 @@ import WebKit
             }
         } catch let e as HTTP {
             if input["op"] as? String=="live",e.stage=="token" {
-                if [400,401].contains(e.code),e.message.lowercased().contains("invalid refresh token") {
-                    return ["reconnect":true]
-                }
                 throw Problem("Twitch renewal failed (HTTP \(e.code)). Dial will retry automatically.")
             }
             if e.code==429 {throw Problem("Twitch rate limit reached. Try again later.")}
