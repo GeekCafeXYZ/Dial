@@ -390,7 +390,8 @@ main{margin-bottom:15px}
 <dialog id=ipSettings aria-labelledby=ipTitle>
 <div class=accountActions><h2 id=ipTitle>IPTV-ORG</h2><button style="margin-left:auto" id=ipRefresh>Refresh</button><button id=ipDone>Done</button></div>
 <small>Channels start at 4000. Playlists refresh hourly. Up to 7 days of listings, refreshed every 4 hours. Only HTTPS HLS streams are supported.</small>
-<button class=serviceToggle id=ipHideToggle role=switch aria-checked=false><span>Auto-hide unavailable streams<small>Hide a station if none of its feeds start. Restore it in Hidden Channels.</small></span><span class=ipState id=ipHideState>Off</span></button>
+<button class=serviceToggle id=ipHideToggle role=switch aria-checked=false><span>Auto-hide unavailable streams<small>Scan enabled playlists automatically. Stations return when their streams recover.</small></span><span class=ipState id=ipHideState>Off</span></button>
+<small id=ipScanStatus hidden></small>
 <input type=search id=ipFind placeholder="Find a country or provider" aria-label="Find a country or provider">
 <small role=status id=ipStatus>All playlists are off</small>
 <progress id=ipProgress aria-label="Programme download" style="width:100%;accent-color:#83f4dc" hidden></progress>
@@ -588,6 +589,82 @@ function ipLabel(file){
  return [ipNames?.of(country.toUpperCase())||country.toUpperCase(),...brands.map(x=>x[0].toUpperCase()+x.slice(1))].join(' · ')
 }
 let ipAutoHide=false,ipHidden=new Set()
+let ipScan=null
+function stopIPScan(){
+ const previous=ipScan
+ ipScan=null
+ if(previous){
+   if(previous.paint)window.clearTimeout(previous.paint)
+   if(previous.changed)preferences()
+   previous.bridge.postMessage({action:'stopScan'}).catch(()=>{})
+ }
+ $('ipScanStatus').hidden=true
+}
+function scanLabel(scan){
+ const hidden=scan.stations.filter(c=>ipHidden.has(c.resumeKey||c.id)).length
+ const label=$('ipScanStatus')
+ label.hidden=false
+ label.textContent=(scan.done===scan.stations.length?'Scan complete':'Checking streams '+scan.done+' / '+scan.stations.length)+
+   '  ·  '+hidden+' auto-hidden'+(scan.unknown?'  ·  '+scan.unknown+' unconfirmed':'')
+}
+function paintScan(scan){
+ scan.paint=null
+ if(scan!==ipScan||!scan.changed)return
+ scan.changed=false
+ preferences()
+ if(index<0&&channels.some(available))chooseAfter(0)
+ else if(channels[index]?.iptv&&!visible(channels[index])&&!active)chooseAfter(index+1)
+ else guide()
+ if($('hiddenCount').parentElement?.open)hiddenList()
+}
+async function checkIPStation(scan,c){
+ let result='unavailable'
+ for(const url of c.stream.urls){
+   if(scan!==ipScan||window.navigator?.onLine===false)return 'unknown'
+   try{
+     const status=await scan.bridge.postMessage({action:'probe',url})
+     if(status==='available')return status
+     if(status!=='unavailable')result='unknown'
+   }catch{result='unknown'}
+ }
+ return result
+}
+async function scanIPTV(){
+ stopIPScan()
+ const bridge=window.webkit.messageHandlers.iptv
+ if(!ipAutoHide||!bridge||!ipRows.length)return
+ const stations=ipRows.filter(c=>!hiddenIds.has(c.id))
+ const scan=ipScan={bridge,stations,done:0,unknown:0,changed:false,protected:new Set()}
+ let pos=0
+ scanLabel(scan)
+ async function worker(){
+   while(scan===ipScan&&pos<stations.length){
+     if(window.navigator?.onLine===false)break
+     const c=stations[pos++],key=c.resumeKey||c.id
+     const result=await checkIPStation(scan,c)
+     if(scan!==ipScan||!ipAutoHide)return
+     scan.done++
+     const wasHidden=ipHidden.has(key)
+     if(result==='unknown')scan.unknown++
+     else if(!scan.protected.has(key)&&!hiddenIds.has(c.id)&&window.navigator?.onLine!==false){
+       if(result==='available')ipHidden.delete(key)
+       else if(!(channels[index]===c&&active))ipHidden.add(key)
+     }
+     if(wasHidden!==ipHidden.has(key)){
+       scan.changed=true
+       if(!scan.paint)scan.paint=window.setTimeout(()=>paintScan(scan),800)
+     }
+     if(scan.done===stations.length||scan.done%5===0)scanLabel(scan)
+   }
+ }
+ await Promise.all(Array.from({length:Math.min(4,stations.length)},worker))
+ if(scan!==ipScan)return
+ if(scan.paint)window.clearTimeout(scan.paint)
+ paintScan(scan)
+ if(window.navigator?.onLine===false)$('ipScanStatus').textContent='Stream check paused · Offline'
+ ipScan=null
+}
+window.addEventListener?.('online',()=>{if(ipAutoHide)scanIPTV()})
 function ipHideLabel(){
  $('ipHideToggle').setAttribute?.('aria-checked',String(ipAutoHide))
  $('ipHideState').textContent=ipAutoHide?'On':'Off'
@@ -596,11 +673,12 @@ $('ipHideToggle').onclick=()=>{
  ipAutoHide=!ipAutoHide
  ipHideLabel()
  if(!ipAutoHide){
+   stopIPScan()
    ipHidden.clear()
    if(index<0&&channels.some(available))chooseAfter(0)
    else guide()
    if($('hiddenCount').parentElement?.open)hiddenList()
- }
+ }else scanIPTV()
  preferences()
 }
 function ipStatus(note=''){
@@ -869,6 +947,7 @@ function resumeIPTV(){
  $('grid').querySelector('.station.chosen')?.scrollIntoView({block:'nearest'})
 }
 async function refreshIPTV(force,manual=false){
+ stopIPScan()
  if(ipGuideRun){
    clearTimeout(ipGuideRun.timer)
    ipGuideRun=null
@@ -928,6 +1007,7 @@ async function refreshIPTV(force,manual=false){
  errors+=todo.length
  applyIPTV()
  resumeIPTV()
+ if(ipAutoHide)scanIPTV()
  const ids=[...new Set(ipRows.map(c=>c.tvg).filter(Boolean))]
  const regionIDs=ipRows.map(c=>c.regional).filter(Boolean)
  const warning=errors?'  ·  '+errors+' playlists unavailable or without HTTPS HLS':''
@@ -1076,6 +1156,7 @@ function musicFailure(video,failedToStart=false){
  if(failedToStart&&ipAutoHide&&c?.iptv&&window.navigator?.onLine!==false){
    const key=c.resumeKey||c.id
    if(lastChannel===key)rememberChannel('')
+   ipScan?.protected.add(key)
    ipHidden.add(key);preferences();chooseAfter(index+1)
    if($('hiddenCount').parentElement?.open)hiddenList()
    $('notice').textContent=c.name+' was unavailable and hidden. Restore it in Settings → Hidden Channels.'
@@ -1805,6 +1886,7 @@ function hiddenList(){
  for(let c of hiddenRows()){
  let b=el(box,'button','clip','Show · '+c.name+(ipHidden.has(c.resumeKey||c.id)?' · Unavailable':''))
  b.onclick=()=>{
+ if(c.iptv)ipScan?.protected.add(c.resumeKey||c.id)
  hiddenIds.delete(c.id);ipHidden.delete(c.resumeKey||c.id);preferences();rebuildNew();prepareDates()
  if(c.id.startsWith('twitch:')){updateLive(broadcasts);hiddenList();return}
  if(index<0&&available(c)){index=channels.indexOf(c);preview()}
@@ -2371,6 +2453,7 @@ function resumable(c){
  return c!==xboxChannel&&(!c.stream||c.iptv)&&!samples.includes(c)&&available(c)
 }
 function tune(i,v=null){
+ if(channels[i]?.iptv)ipScan?.protected.add(channels[i].resumeKey||channels[i].id)
  pendingIPResume=''
  if(resumable(channels[i]))rememberChannel(channels[i].resumeKey||channels[i].id)
  if(channels[i].stream)v=null

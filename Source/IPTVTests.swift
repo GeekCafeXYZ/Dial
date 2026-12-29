@@ -1,6 +1,17 @@
 import Foundation
 @main struct IPTVTests {
     @MainActor static func main() {
+        let base=URL(string:"https://example.org/channel/master.m3u8")!
+        let master="#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1234\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=5678\n/high.m3u8"
+        guard case .variants(let urls)=PlaylistProbe.parse(master,base:base) else {fatalError()}
+        precondition(urls.map{$0.absoluteString}==["https://example.org/channel/low/index.m3u8","https://example.org/high.m3u8"])
+        guard case .media=PlaylistProbe.parse("#EXTM3U\n#EXTINF:4.0,\nsegment.ts",base:base),
+              case .invalid=PlaylistProbe.parse("<html>Expired</html>",base:base) else {fatalError()}
+        precondition(PlaylistProbe.status(410) == .unavailable && PlaylistProbe.status(429) == .unknown)
+        for raw in ["http://example.org/x.m3u8","https://127.0.0.1/test","https://test.local/x","https://user:pass@example.org/x"] {
+            precondition(!PlaylistProbe.permitted(URL(string:raw)!))
+        }
+        print("PASS HLS variants, media playlists, unavailable responses and URL restrictions")
         let pages=GuideDelivery(1)
         var output=[Int](), finished=false
         func readPage(){

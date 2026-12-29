@@ -211,9 +211,90 @@ actor IPTVGuides {
     }
 }
 
+// Fetch only HLS playlists. Never download segments, keys or playback cookies.
+final class PlaylistProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    enum Result:String { case available, unavailable, unknown }
+    enum Manifest { case media, variants([URL]), invalid }
+    static func permitted(_ url:URL) -> Bool {
+        guard url.scheme?.lowercased()=="https",url.user==nil,url.password==nil,
+              let host=url.host?.lowercased(),host.contains("."),
+              !host.hasSuffix(".local"),!host.hasSuffix(".localhost"),
+              !host.contains(":"),!host.hasSuffix("."),host.utf8.count<254 else {return false}
+        // Background requests use public hostnames only. Numeric hosts are left to the player.
+        return host.split(separator:".").last?.contains(where:{$0.isLetter}) == true
+    }
+    static func parse(_ text:String,base:URL) -> Manifest {
+        let lines=text.split(whereSeparator:{$0.isNewline}).map{$0.trimmingCharacters(in:.whitespaces)}
+        guard lines.first=="#EXTM3U" else {return .invalid}
+        var variants=[URL](),variant=false,segment=false
+        for line in lines {
+            if line.hasPrefix("#EXT-X-STREAM-INF:"){variant=true;continue}
+            if line.hasPrefix("#EXTINF:"){segment=true;continue}
+            if line.isEmpty || line.hasPrefix("#"){continue}
+            if segment {return .media}
+            if variant,let url=URL(string:line,relativeTo:base)?.absoluteURL {variants.append(url)}
+            variant=false
+        }
+        return variants.isEmpty ? .invalid : .variants(variants)
+    }
+    static func status(_ code:Int) -> Result {
+        switch code {
+        case 404,410,451: return .unavailable
+        default: return .unknown
+        }
+    }
+    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void){
+        completionHandler(request.url.map(Self.permitted)==true ? request:nil)
+    }
+    func urlSession(_ session:URLSession,task:URLSessionTask,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping (URLSession.AuthChallengeDisposition, URLCredential?)->Void){
+        completionHandler(challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust ? .performDefaultHandling:.cancelAuthenticationChallenge,nil)
+    }
+    static func session(_ config:URLSessionConfiguration = .ephemeral) -> URLSession {
+        config.httpShouldSetCookies=false
+        config.httpCookieStorage=nil
+        config.urlCredentialStorage=nil
+        config.urlCache=nil
+        config.timeoutIntervalForRequest=10
+        config.timeoutIntervalForResource=16
+        config.httpMaximumConnectionsPerHost=3
+        return URLSession(configuration:config,delegate:PlaylistProbe(),delegateQueue:nil)
+    }
+    static func check(_ url:URL,session:URLSession,master:Bool=true) async -> Result {
+        guard permitted(url),!Task.isCancelled else{return .unknown}
+        do {
+            let (bytes,response)=try await session.bytes(from:url)
+            defer { bytes.task.cancel() }
+            guard let http=response as? HTTPURLResponse,let base=http.url else{return .unknown}
+            guard http.statusCode==200 else{return status(http.statusCode)}
+            let maxSize=512*1024
+            guard http.expectedContentLength<=maxSize else{return .unknown}
+            var data=Data()
+            for try await byte in bytes {
+                guard data.count<maxSize else{return .unknown}
+                data.append(byte)
+            }
+            switch parse(String(decoding:data,as:UTF8.self),base:base) {
+            case .media:return .available
+            case .invalid:return .unavailable
+            case .variants(let urls):
+                guard master else{return .unknown}
+                var uncertain=urls.count>2
+                for child in urls.prefix(2){
+                    let result=await check(child,session:session,master:false)
+                    if result == .available {return .available}
+                    if result == .unknown {uncertain=true}
+                }
+                return uncertain ? .unknown:.unavailable
+            }
+        } catch {return .unknown}
+    }
+}
+
 @MainActor final class IPTVHandler:NSObject,WKScriptMessageHandlerWithReply {
     private let guides = IPTVGuides()
     private let direct = DirectGuide()
+    private var scanSession:URLSession?
+    deinit {scanSession?.invalidateAndCancel()}
     override init(){
         super.init()
         NotificationCenter.default.addObserver(self,selector:#selector(stop),name:NSApplication.willTerminateNotification,object:nil)
@@ -227,6 +308,21 @@ actor IPTVGuides {
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
         guard message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host=="ca.dforward.dial",
               let request=message.body as? [String:Any],let action=request["action"] as? String else {replyHandler(nil,"Invalid guide request");return}
+        if action=="stopScan" {
+            scanSession?.invalidateAndCancel()
+            scanSession=nil
+            replyHandler(true,nil)
+            return
+        }
+        if action=="probe" {
+            guard let raw=request["url"] as? String,raw.utf8.count<=4096,
+                  let url=URL(string:raw),url.pathExtension.lowercased()=="m3u8",
+                  PlaylistProbe.permitted(url) else {replyHandler("unknown",nil);return}
+            let session=scanSession ?? PlaylistProbe.session()
+            scanSession=session
+            Task {replyHandler(await PlaylistProbe.check(url,session:session).rawValue,nil)}
+            return
+        }
         if action=="cancel" { stop();replyHandler(true,nil);return }
         if action=="next" {
             guard let delivery,request["revision"] as? Int == delivery.revision else {replyHandler(nil,"Expired guide request");return}

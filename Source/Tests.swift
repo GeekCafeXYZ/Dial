@@ -928,3 +928,45 @@ testPages().catch(e=>{batchesPassed=e.toString()+' '+e.stack})
 """#)
 guard js.evaluateScript("batchesPassed===true")!.toBool() else { print(js.evaluateScript("String(batchesPassed)")!.toString()!);exit(1) }
 print("PASS incremental EPG track redraw before completion and final page flush")
+js.evaluateScript(#"""
+let scanPassed=false
+async function testAutoScan(){
+ const mk=(id,urls)=>({id:'iptv:'+id,name:id,iptv:true,stream:{urls},schedule:[],videos:[]})
+ const broken=mk('failed',['bad','bad2']),backup=mk('backup',['bad','good']),unknown=mk('unknown',['error']),manual=mk('manual',['good'])
+ const originals=ipRows
+ ipRows=[broken,backup,unknown,manual]
+ let calls=[],recover=false,paint
+ window.setTimeout=fn=>{paint=fn;return 5}
+ window.clearTimeout=()=>{paint=null}
+ hiddenIds.add(manual.id)
+ ipHidden.clear();ipAutoHide=false
+ window.webkit.messageHandlers.iptv={async postMessage(m){
+   if(m.action==='stopScan')return true
+   calls.push(m.url)
+   return recover||m.url==='good'?'available':m.url==='error'?'unknown':'unavailable'
+ }}
+ await scanIPTV();assert(!calls.length)
+ ipAutoHide=true
+ await scanIPTV()
+ assert(ipHidden.size===1&&!visible(broken)&&visible(backup)&&visible(unknown))
+ assert(calls.length===5&&calls.includes('good')&&!visible(manual))
+ assert($('ipScanStatus').textContent.includes('1 auto-hidden'))
+ recover=true
+ await scanIPTV()
+ assert(visible(broken)&&!visible(manual)&&!ipHidden.size)
+ window.navigator.onLine=false
+ calls=[];await scanIPTV();assert(!calls.length)
+ window.navigator.onLine=true
+ let finish
+ ipRows=[broken]
+ window.webkit.messageHandlers.iptv.postMessage=m=>m.action==='probe'?new Promise(r=>finish=r):Promise.resolve(true)
+ const pending=scanIPTV()
+ $('ipHideToggle').onclick();finish('unavailable');await pending
+ assert(!ipAutoHide&&visible(broken)&&!ipHidden.size)
+ hiddenIds.clear();ipRows=originals
+ scanPassed=true
+}
+testAutoScan().catch(e=>{scanPassed=e.toString()+' '+e.stack})
+"""#)
+guard js.evaluateScript("scanPassed===true")!.toBool() else { print(js.evaluateScript("String(scanPassed)")!.toString()!);exit(1) }
+print("PASS background station checks, backup success, offline, recovery, manual hides and cancellation")
