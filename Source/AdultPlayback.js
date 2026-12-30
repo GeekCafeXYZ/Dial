@@ -1,5 +1,5 @@
 (function startPlayer(offset, length) {
-  if (location.pathname !== '/view_video.php') return
+  if (!location.pathname.startsWith('/embed/')) return
 
   // Keep the site's player and stream management intact. Size it to the
   // WKWebView so only Dial controls the transition to app fullscreen.
@@ -12,27 +12,11 @@
   )).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
   const style = document.createElement('style')
   style.textContent = `
-    html:has([data-dial-player]), body:has([data-dial-player]) {
-      margin:0!important;overflow:hidden!important;background:black!important
-    }
-    body :has([data-dial-player]) {
-      transform:none!important;contain:none!important;filter:none!important;
-      perspective:none!important;will-change:auto!important;overflow:visible!important;
-      clip-path:none!important;isolation:auto!important;z-index:auto!important
-    }
-    body [data-dial-player] {
-      position:fixed!important;inset:0!important;z-index:2147483646!important;
-      width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
-      margin:0!important;padding:0!important;background:black!important;overflow:hidden!important
-    }
-    [data-dial-player] :is(.mgp_videoWrapper,video) {
-      position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
-      max-width:none!important;max-height:none!important;object-fit:contain!important
-    }
+    [data-dial-player] video {object-fit:contain!important}
     [data-dial-player] :is(.mgp_bottom-controls,.mgp_gridMenu,.mgp_topBar,.mgp_tooltip,
         .mgp_controls,.mgp_play,.mgp_controlBar,.mgp_relatedVideos,.mgp_bigPlay,
         .mgp_contextMenu,.mgp_endScreen,.mgp_nextVideo,.mgp_seekPreview) {
-      display:none!important;pointer-events:none!important
+      opacity:0!important;pointer-events:none!important
     }
     [data-dial-player] video::-webkit-media-controls {display:none!important}
   `
@@ -44,7 +28,6 @@
       surface?.removeAttribute('data-dial-player')
       surface = next
       surface?.setAttribute('data-dial-player','')
-      if (surface) window.dispatchEvent(new Event('resize'))
     }
     if (!surface) return
     const video = media()
@@ -56,8 +39,11 @@
   let recovery = null, lastFrame = -1, lastFrameTime = 0
   let emptySince = null, lastVideo = null, completed = false
   window.dialRecovery = () => manualPause || needsAccess() ? null : recovery
-  function play() {
+  function play(preferMedia = false) {
     const api = player(), video = media()
+    // The provider can keep reporting 'playing' while WebKit has paused.
+    if (preferMedia && video?.paused && video.readyState >= 2 && video.currentSrc &&
+        typeof video.play === 'function') return video.play()
     if (typeof api?.play === 'function') return api.play()
     if (video && (video.currentSrc || video.src || video.srcObject)) return video.play()
     throw new Error('Player is still loading')
@@ -76,7 +62,7 @@
       completed = false
       lastProgress = performance.now()
       retries = 0
-      await play()
+      await play(true)
     }
     return true
   }
@@ -115,7 +101,7 @@
     const now = performance.now()
     const blocked = needsAccess()
     const video = fitPlayer(blocked)
-    if (blocked || document.hidden || manualPause || completed) {
+    if (blocked || manualPause || completed) {
       startup = lastProgress = lastFrameTime = now
       recovery = null
       return
@@ -143,9 +129,10 @@
     }
     // WebKit can remain in NETWORK_LOADING even after losing the source.
     // Keep the last good timestamp while the player has no metadata.
-    const empty = !video || (video.readyState === 0 && !Number.isFinite(video.duration))
+    const empty = !video || (video.readyState === 0 &&
+      (!Number.isFinite(video.duration) || (!video.currentSrc && !video.src && !video.srcObject)))
     if (empty && lastPosition >= 0 && lastPosition < length - 1 &&
-        !manualPause && !video?.ended && !document.hidden) {
+        !manualPause && !video?.ended) {
       positioned = false
       emptySince ??= now
       if (now - emptySince >= 1000) recovery = {position:lastPosition, reason:'empty'}
@@ -154,19 +141,19 @@
     emptySince = null
     if (recovery?.reason === 'empty') recovery = null
     // Never restart a completed programme, a manual pause or an unrelated clip.
-    if (!video || manualPause || video.ended || document.hidden ||
-        (!feature && !video.error)) {
+    if (!video || video.ended || (!feature && !video.error)) {
       recovery = null
       lastProgress = lastFrameTime = now
       retries = 0
       return
     }
+    // Decoding may stop when macOS occludes the window while audio continues.
     const frames = video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount
     if (!Number.isFinite(frames) || frames <= 0 || frames !== lastFrame) {
       lastFrame = frames
       lastFrameTime = now
     }
-    const frozenFrame = !video.paused && now - lastFrameTime >= 10000
+    const frozenFrame = !document.hidden && !video.paused && now - lastFrameTime >= 10000
     if (!video.seeking && !video.error && !frozenFrame && (lastPosition < 0 || Math.abs(video.currentTime - lastPosition) > 0.15)) {
       lastPosition = video.currentTime
       lastProgress = now
@@ -177,7 +164,7 @@
     if (lastPosition < 0) lastPosition = Math.max(0, offset)
     const idle = now - lastProgress
     const position = Math.min(length - 1, Math.max(0, lastPosition))
-    if (video.error || idle >= 14000) {
+    if (video.error || idle >= (video.paused ? 8000 : 14000)) {
       const reason = video.error ? 'error' : video.seeking ? 'seek' :
         video.paused ? 'pause' : frozenFrame ? 'frames' : video.readyState < 3 ? 'buffer' : 'clock'
       recovery = {position, reason}
@@ -205,7 +192,7 @@
           video.currentTime = target
         }
       }
-      Promise.resolve(play()).catch(()=>{})
+      Promise.resolve(play(retries % 2 === 1)).catch(()=>{})
     } catch {}
   }
   setInterval(monitor, 500)

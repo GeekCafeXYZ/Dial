@@ -301,6 +301,21 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     }
     """
 
+    // Prefer WebKit's native HLS transport for this embed only. The site's
+    // player still selects the source, checks access and handles playback.
+    private func preferNativeHLS(_ controller:WKUserContentController) {
+        let script = """
+        (() => {
+          if (location.hostname !== 'www.pornhub.com' || !location.pathname.startsWith('/embed/')) return
+          if (!document.createElement('video').canPlayType('application/vnd.apple.mpegurl')) return
+          for (const key of ['ManagedMediaSource','MediaSource','WebKitMediaSource']) {
+            if (Object.getOwnPropertyDescriptor(window,key)?.configurable)
+              Object.defineProperty(window,key,{value:undefined,configurable:true})
+          }
+        })()
+        """
+        controller.addUserScript(WKUserScript(source:script,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
+    }
     // Poll only the current player. No page URLs, titles or watch history are logged.
     private func checkPlayback(_ page:WKWebView,host:WKWebView,source:String,length:Int,remaining:Int,lastReload:Double?=nil){
         DispatchQueue.main.asyncAfter(deadline:.now()+2){ [weak self,weak page,weak host] in
@@ -330,6 +345,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                     let controller=page.configuration.userContentController
                     controller.removeAllUserScripts()
                     controller.removeScriptMessageHandler(forName:"mediaState",contentWorld:.defaultClient)
+                    self.preferNativeHLS(controller)
                     self.observePlayback(page.configuration,twitch:false)
                     controller.addUserScript(WKUserScript(source:source+"(\(resume),\(length))",injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.page))
                     request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -373,7 +389,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         var destination:URL?
         let adult=data["adultKey"] as? String
         if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
-            destination=URL(string:"https://www.pornhub.com/view_video.php?viewkey="+key)
+            destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
@@ -395,6 +411,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                 var script=watchStyle
                 var playbackSource:String?
                 if adultPlayer {
+                    preferNativeHLS(config.userContentController)
                     config.preferences.inactiveSchedulingPolicy = .none
                     script=""
                     if let file=Bundle.main.url(forResource:"AdultPlayback",withExtension:"js"),
@@ -421,7 +438,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                 DispatchQueue.main.asyncAfter(deadline:.now()+12){ [weak self,weak host,weak page] in
                     guard let self,let page,self.watchPage===page else{return}
                     page.callAsyncJavaScript("""
-                        if(location.pathname!=='/view_video.php'||window.dialNeedsAccess?.())return 'access'
+                        if(!location.pathname.startsWith('/embed/')||window.dialNeedsAccess?.())return 'access'
                         const v=document.querySelector('[data-dial-player] video')
                         if(v && (v.currentTime>0 || (!v.paused && v.readyState>=2)))return 'playing'
                         if(typeof window.dialTogglePlayback!=='function')return 'script'

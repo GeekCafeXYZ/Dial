@@ -4,9 +4,24 @@ const fs = require('node:fs')
 const source = fs.readFileSync(__dirname + '/AdultPlayback.js','utf8')
 const host = fs.readFileSync(__dirname + '/main.swift','utf8')
 assert.match(host,/adultPlayer \? \.page : \.defaultClient/)
-assert.ok(host.includes("/view_video.php?viewkey="))
+assert.ok(host.includes("/embed/") && host.includes("?autoplay=1"))
 
-function fixture(pathname='/view_video.php') {
+const preference=host.split('private func preferNativeHLS')[1].split('"""')[1]
+function transport(hostname,pathname,support){
+  const window={MediaSource:class {},ManagedMediaSource:class {}}
+  const document={createElement:()=>({canPlayType:()=>support})}
+  vm.runInNewContext(preference,{window,location:{hostname,pathname},document})
+  return window
+}
+const site='www.pornhub.com'
+assert.equal(transport(site,'/embed/test','maybe').ManagedMediaSource,undefined)
+assert.equal(transport(site,'/embed/test','probably').MediaSource,undefined)
+assert.ok(transport(site,'/embed/test','').MediaSource)
+assert.ok(transport(site,'/verify','probably').MediaSource)
+assert.ok(transport('www.youtube.com','/embed/test','probably').MediaSource)
+console.log('PASS native HLS preference applies only to supported adult embeds')
+
+function fixture(pathname='/embed/test') {
   const events = {}
   const state = {time:0,video:null,window:{dispatchEvent(){}},gated:false}
   const context = {
@@ -22,13 +37,15 @@ function fixture(pathname='/view_video.php') {
   }
   state.root={querySelector(){return state.video},setAttribute(){state.full=true},removeAttribute(){state.full=false}}
   vm.runInNewContext(source+'(45,600)',context)
+  state.document=context.document
   state.events=events
   return state
 }
 async function test(){
   assert.equal(fixture('/verify').css,undefined)
+  assert.equal(fixture('/view_video.php').css,undefined)
   const f=fixture()
-  assert.ok(f.css.includes('[data-dial-player] :is(')&&f.full&&f.css.includes('position:fixed'))
+  assert.ok(f.css.includes('[data-dial-player] :is(')&&f.full&&f.css.includes('object-fit:contain'))
   assert.ok(!f.css.includes('data-dial-feature'))
   for (const layer of ['.mgp_bottom-controls','.mgp_gridMenu','.mgp_topBar'])
     assert.ok(f.css.includes(layer))
@@ -163,7 +180,22 @@ async function test(){
   startup.events.playing()
   startup.tick()
   assert.equal(startup.window.dialRecovery(),null)
-  console.log('PASS watch page sizing, replacement after four minutes, delayed startup and modal isolation')
+  console.log('PASS embed sizing, replacement after four minutes, delayed startup and modal isolation')
+  const hidden=fixture()
+  hidden.video={duration:600,paused:false,currentSrc:'test',currentTime:0,readyState:4,
+    webkitDecodedFrameCount:1,play(){this.paused=false}}
+  hidden.events.playing()
+  hidden.document.hidden=true
+  for(let i=0;i<140;i++){hidden.video.currentTime+=0.5;hidden.tick()}
+  assert.equal(hidden.window.dialRecovery(),null)
+  hidden.video.paused=true
+  for(let i=0;i<6;i++)hidden.tick()
+  assert.equal(hidden.video.paused,false)
+  Object.assign(hidden.video,{currentSrc:'',readyState:0,paused:true,currentTime:0})
+  for(let i=0;i<4;i++)hidden.tick()
+  assert.equal(hidden.window.dialRecovery()?.reason,'empty')
+  assert.ok(hidden.window.dialRecovery().position>=115)
+  console.log('PASS background progress, automatic resume and source loss with retained duration')
   const native=fixture()
   native.video={paused:true,src:'blob:test',play(){this.paused=false}}
   native.tick()
