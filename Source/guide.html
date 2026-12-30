@@ -1830,11 +1830,20 @@ async function liveSearch(sources,run,manual){
  if(!done)searchState.at=sec()
  saveLive()
 }
+// Only YouTube-confirmed endings are reusable across live scans.
+const endedLive=new Map(),endedLimit=6000
+function trimEnded(now){
+ for(const [id,at] of endedLive)if(!(at<=now&&now-at<7*86400))endedLive.delete(id)
+ while(endedLive.size>endedLimit)endedLive.delete(endedLive.keys().next().value)
+}
 function saveLive(){
  if(!signed||!pinLater)return
  const rows=broadcasts.map(c=>[c.owner,c.number,c.stream.id,c.stream.name,c.stream.start,c.stream.verified||0])
  const state={searchState,limitedSearch,guideRetryAt,fullSyncAt,discoveredAt,quotaUntil,checked:liveChecked,rows,watch:[...liveWatch]}
- window.webkit.messageHandlers.lineup.postMessage('live:'+JSON.stringify(state))
+ // Leave room for the native bridge's 1.5 MB limit even with Unicode titles.
+ const raw=JSON.stringify(state)
+ if(raw.length<400000&&endedLive.size)state.ended=[...endedLive]
+ window.webkit.messageHandlers.lineup.postMessage('live:'+(state.ended?JSON.stringify(state):raw))
 }
 function liveInterval(){return Math.max(7200,Math.ceil(liveSources.length*86400/4400))}
 function restoreLive(){
@@ -1843,6 +1852,11 @@ function restoreLive(){
  liveCache=null
  if(!cache||!liveSources.length){liveLabel();return}
  const now=sec()
+ endedLive.clear()
+ if(Array.isArray(cache.ended))for(const pair of cache.ended.slice(-endedLimit)){
+ if(Array.isArray(pair)&&/^[a-zA-Z0-9_-]{11}$/.test(pair[0])&&Number.isFinite(pair[1]))endedLive.set(pair[0],pair[1])
+ }
+ trimEnded(now)
  if(cache.searchState)searchState=cache.searchState
  limitedSearch=!!cache.limitedSearch
  fullSyncAt=cache.fullSyncAt||0
@@ -1955,7 +1969,7 @@ function endBroadcast(id){
 function resetLive(){
  limitedSearch=false;searchState={until:0,used:0,at:0,checked:{},history:{}}
  liveCache=null;guideRetryAt=fullSyncAt=discoveredAt=quotaUntil=0;progress=''
- scanID++;broadcasts=[];liveWatch.clear();liveSources=[];liveFailure='';liveChecked=0;scanning=checking=false;nextDiscovery=0
+ scanID++;broadcasts=[];liveWatch.clear();endedLive.clear();liveSources=[];liveFailure='';liveChecked=0;scanning=checking=false;nextDiscovery=0
 }
 async function liveAPI(route,params){
  return JSON.parse(await account('api',{route,params}))
@@ -1965,9 +1979,16 @@ async function inspectLive(ids,sources,run){
  for(let i=0;i<ids.length;i+=50){
  if(run!==scanID)return
  const result=await liveAPI('videos',{part:'snippet,status,liveStreamingDetails',id:ids.slice(i,i+50).join(','),fields:'items(id,snippet(title,channelId,categoryId,liveBroadcastContent),status(embeddable),liveStreamingDetails(actualStartTime,actualEndTime,scheduledStartTime))'})
+ if(run!==scanID)return
+ const now=sec()
  for(const v of result.items||[]){
  const source=sources.get(v.snippet?.channelId)
- if(!source||removedInSync.has(source.id)||hiddenIds.has(source.id)||v.liveStreamingDetails?.actualEndTime)continue
+ if(!source||removedInSync.has(source.id)||hiddenIds.has(source.id))continue
+ if(v.liveStreamingDetails?.actualEndTime){
+ if(/^[a-zA-Z0-9_-]{11}$/.test(v.id))endedLive.set(v.id,now)
+ if(endedLive.size>endedLimit)endedLive.delete(endedLive.keys().next().value)
+ continue
+ }
  const row=liveEntry(v,source)
  if(row){entries.push(row);tracked.set(v.id,0);(searchState.history??={})[source.id]=sec()}
  else if(['upcoming','live'].includes(v.snippet?.liveBroadcastContent)){
@@ -1977,12 +1998,16 @@ async function inspectLive(ids,sources,run){
  }
  }
  if(run!==scanID||submitting)return
+ const hadTracked=ids.some(id=>liveWatch.has(id))
  for(const id of ids)liveWatch.delete(id)
  for(const [id,time] of tracked)liveWatch.set(id,time)
  const untouched=broadcasts.filter(c=>!ids.includes(c.stream.id)&&sources.has(c.owner))
  const next=[...untouched,...entries]
- if(next.length!==broadcasts.length||next.some(c=>!broadcasts.some(b=>b.id===c.id&&b.stream.name===c.stream.name)))updateLive(next)
- liveChecked=sec();saveLive()
+ const changed=next.length!==broadcasts.length||next.some(c=>!broadcasts.some(b=>b.id===c.id&&b.stream.name===c.stream.name))
+ if(changed)updateLive(next)
+ liveChecked=sec()
+ // Discovery also saves at completion. Avoid writing every archive-only batch.
+ if(!scanning||changed||hadTracked||tracked.size)saveLive()
 }
 async function discoverLive(list=liveSources.length?liveSources:saved,manual=false){
  if(!signed||scanning||checking||!pinLater)return
@@ -1991,6 +2016,7 @@ async function discoverLive(list=liveSources.length?liveSources:saved,manual=fal
  const run=++scanID
  limitedSearch=false;quotaUntil=0;scanning=true;progress='';liveFailure='';liveLabel()
  const sources=new Map(liveSources.filter(visible).map(c=>[c.id,c]))
+ trimEnded(sec())
  const queue=[...sources.keys()],seen=new Set(liveWatch.keys())
  let finished=0
  async function load(channel,ids){
@@ -1998,7 +2024,7 @@ async function discoverLive(list=liveSources.length?liveSources:saved,manual=fal
  const page=await liveAPI('playlistItems',{part:'contentDetails',playlistId:'UULV'+channel.slice(2),maxResults:12,fields:'items(contentDetails/videoId)'})
  for(const item of page.items||[]){
  const id=item.contentDetails?.videoId
- if(id&&!seen.has(id)){ids.push(id);seen.add(id)}
+ if(id&&!seen.has(id)&&!endedLive.has(id)){ids.push(id);seen.add(id)}
  }
  }catch(e){
  if(!/playlistNotFound|playlistItemsNotAccessible/.test(e.message))throw e

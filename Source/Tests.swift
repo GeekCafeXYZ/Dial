@@ -1419,3 +1419,40 @@ checkPartialGuide().catch(e=>partialGuidePass=String(e)+' '+e.stack)
 """#)
 guard js.evaluateScript("partialGuidePass===true")!.toBool() else {print(js.evaluateScript("String(partialGuidePass)")!.toString()!);exit(1)}
 print("PASS checkpoint after 20, quota interruption after 21, open guide, previous listings, restart and pending-only resume")
+js.evaluateScript(#"""
+let endedPass=false
+async function testEnded(){
+ resetLive();hiddenIds.clear();signed=true;pinLater=true;active=false
+ const creator=fixture('UCabcdefghijklmnopqrstuv',['20'])
+ restore([creator])
+ const archived='archive0001',pending='pending0001',fresh='newlive0001',unknown='unknown0001'
+ let state,round=0,checked=[]
+ window.webkit.messageHandlers.lineup.postMessage=s=>{
+ if(typeof s==='string'&&s.startsWith('live:'))state=JSON.parse(s.slice(5))
+ }
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.op!=='api')return false
+ if(m.route==='playlistItems')return JSON.stringify({items:[archived,pending,unknown,...(round?[fresh]:[])].map(videoId=>({contentDetails:{videoId}}))})
+ const ids=m.params.id.split(',')
+ checked.push(...ids)
+ return JSON.stringify({items:ids.filter(id=>id!==unknown).map(id=>({
+ id,snippet:{title:id,channelId:creator.id,liveBroadcastContent:id===archived?'none':round?'live':'upcoming'},
+ status:{embeddable:true},liveStreamingDetails:id===archived?{actualEndTime:new Date((clock-300)*1000).toISOString()}:round?{actualStartTime:new Date((clock-30)*1000).toISOString()}:{}
+ }))})
+ }
+ await discoverLive([creator])
+ assert(checked.includes(archived)&&liveWatch.has(pending)&&!broadcasts.length)
+ resetLive();assert(!endedLive.size)
+ liveCache=state;restoreLive();round++;checked=[]
+ await discoverLive([creator])
+ assert(!checked.includes(archived)&&[fresh,pending,unknown].every(id=>checked.includes(id)))
+ assert(liveWatch.has(fresh)&&liveWatch.has(pending)&&broadcasts.length===1)
+ clock+=7*86400;checked=[]
+ await discoverLive([creator])
+ assert(checked.includes(archived))
+ endedPass=true
+}
+testEnded().catch(e=>endedPass=String(e)+' '+e.stack)
+"""#)
+guard js.evaluateScript("endedPass===true")!.toBool() else {print(js.evaluateScript("String(endedPass)")!.toString()!);exit(1)}
+print("PASS ended broadcast cache, restart, account reset, expiry and rechecking upcoming, missing and new streams")
