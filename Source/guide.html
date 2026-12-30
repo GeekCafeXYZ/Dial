@@ -325,7 +325,6 @@ main{margin-bottom:15px}
 #categoryColours{margin:0;border:0;border-top:1px solid #ffffff20;border-radius:0;background:transparent;box-shadow:none}
 #categoryColours:hover{background-color:#ffffff0e}
 #colourState{margin-left:auto}
-#updateStatus{display:block;padding:0 22px 10px;font-size:12px}
 .colourGuide #categoryTabs button::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--genre);margin-right:7px;vertical-align:1px}
 .colourGuide #categoryTabs button.picked{background:linear-gradient(135deg,#ffffff50,transparent),var(--genre);color:#101927}
 .colourGuide #categoryTabs button.picked::before{background:#101927}
@@ -353,15 +352,15 @@ main{margin-bottom:15px}
 #ipUpdated{color:#aae8e3}
 .avatar.dialLogo{background-image:url(DialChannels.png);background-size:300% 300%}
 #dialCard{background:linear-gradient(120deg,#2f776d55,#4284a329);border-color:#83f4dc42}
-#dialSummary{display:flex;align-items:center;gap:10px;list-style:none;padding:12px 16px;font:600 14px -apple-system}
-#dialSummary::-webkit-details-marker{display:none}
-#dialSummary small{display:block;font-weight:400;opacity:.8;margin-top:3px}
+.channelSummary{display:flex;align-items:center;gap:10px;list-style:none;padding:12px 16px;font:600 14px -apple-system}
+.channelSummary::-webkit-details-marker{display:none}
+.channelSummary small{display:block;font-weight:400;opacity:.8;margin-top:3px}
 #dialTotal,.dialState{margin-left:auto;white-space:nowrap;color:#abf5e7}
-#dialSummary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px}
-#dialCard[open] #dialSummary::after{transform:rotate(225deg)}
+.channelSummary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px}
+.settingCard[open]>.channelSummary::after{transform:rotate(225deg)}
 #dialCard:not([open]) #dialList,button[hidden]{display:none!important}
 #dialList button{background:transparent;border:0;border-top:1px solid #ffffff20;border-radius:0;margin:0;box-shadow:none;font:600 14px -apple-system}
-#dialList button:hover,#dialSummary:hover{background-color:#ffffff14}
+#dialList button:hover,.channelSummary:hover{background-color:#ffffff14}
 #dialList .dialNumber{font-variant-numeric:tabular-nums;margin:0}
 #dialList .avatar{width:28px;height:28px}
 #dialList button::after{flex:none}
@@ -383,15 +382,22 @@ body.wide #dialer[open]{display:block!important}
 #dialKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #dialKeys button{font:600 20px -apple-system;padding:clamp(6px,1.6vh,14px) 6px;border-radius:16px}
 #dialKeys button.picked{background:#f4fbff;color:#111c31;box-shadow:0 0 0 2px #84f0da}
-#adultCard summary{padding:13px 16px;font:600 14px -apple-system}
-#adultCard>div{padding:0 16px 14px}
-#adultCard p{margin:0 0 10px;font-size:13px}
-#adultCard input{cursor:text}
-#adultCard #adultToggle{margin:0 0 12px}
-#adultState{margin-left:auto}
-#adultRows .settingRow{padding:8px 0;border-top:1px solid #ffffff18}
-#adultRows span{overflow-wrap:anywhere}
-#adultMsg{display:block;margin:8px 0}
+#adultCard{background:linear-gradient(120deg,#a65a304d,#e5a45b1f);border-color:#ffb36a52;--switch-color:#ffb36a}
+#adultCard:not([open]) #adultBody,#adultOptions[hidden],#adultMsg:empty{display:none}
+#adultTotal,#adultState{margin-left:auto;color:#ffca96;white-space:nowrap}
+#adultToggle{margin:0;border:0;border-top:1px solid #ffffff20;border-radius:0;background:transparent;box-shadow:none;font:600 14px -apple-system}
+#adultToggle:hover{background-color:#ffffff14}
+#adultToggle::after{flex:none}
+#adultCard .settingRow{border-top:1px solid #ffffff20}
+#adultCard .settingCopy{min-width:0;overflow-wrap:anywhere}
+#adultCard .accountActions{margin-left:auto;justify-content:flex-end}
+#adultRows .accountActions{flex-wrap:nowrap}
+#adultCard .accountActions button{white-space:nowrap}
+#adultOptions .adultEntry{display:grid;gap:10px;padding:12px 16px;border-top:1px solid #ffffff20}
+#adultName{margin:0;cursor:text;font-weight:400}
+#adultCard #adultAdd{background:linear-gradient(#ffd6ac,#ffb36a);color:#361b06}
+#adultMsg{display:block;line-height:1.4}
+#adultCard #adultAdd.padFocus{color:#361b06!important;outline-color:#361b06!important}
 article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13px);padding-inline:9px}
 #appVersion{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>
@@ -427,7 +433,6 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 </dialog>
 <dialog id=settings aria-labelledby=settingsTitle>
 <div class=settingsHead><h2 id=settingsTitle>Settings</h2><small id=appVersion></small><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
-<small id=updateStatus></small>
 <div class=settingsBody>
 <section class=settingCard aria-label="Guide preferences">
 <div class=settingRow><strong>Guide size</strong>
@@ -439,7 +444,7 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 </div>
 </section>
 <details class=settingCard id=dialCard>
-<summary id=dialSummary><span>Dial Channels<small>Recent uploads from your subscriptions</small></span><span id=dialTotal></span></summary>
+<summary id=dialSummary class=channelSummary><span>Dial Channels<small>Recent uploads from your subscriptions</small></span><span id=dialTotal></span></summary>
 <div id=dialList></div></details>
 <section class=settingCard id=youtubeCard aria-label="YouTube">
 <div class=settingRow><div class=settingCopy><strong>YouTube</strong><small id=ytConnection>Sync your subscriptions with Google</small></div>
@@ -469,12 +474,18 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 </section>
 <button id=ipManage><span>IPTV-ORG<small id=ipSummary>Choose countries and providers</small></span><span id=ipCount>Off</span> ›</button>
 <button class=serviceToggle id=musicToggle role=switch aria-checked=true aria-label="Stingray Music"><span>Stingray Music<small>Streamed from IPTV-ORG.</small></span><span id=musicState>On</span></button>
-<details id=adultCard class=settingCard><summary>Adult channels · 18+</summary><div>
-<p>Pornhub channels start at 9001. Dial saves up to 300 video listings per channel on this Mac and refreshes them weekly while enabled. Removing a channel deletes its saved listings. Listings are visible to everyone using the guide while enabled. Enable only if you are 18 or older.</p>
-<button class=serviceToggle id=adultToggle role=switch aria-checked=false><span>Show adult channels</span><span id=adultState>Off</span></button>
+<details id=adultCard class=settingCard>
+<summary class=channelSummary><span>Adult channels<small>18+ · Channels 9001 and up</small></span><span id=adultTotal></span></summary>
+<div id=adultBody>
+<button class=serviceToggle id=adultToggle role=switch aria-checked=false><span>Show adult channels<small>For adults 18 and older. Visible to everyone using this guide.</small></span><span id=adultState>Off</span></button>
 <div id=adultOptions hidden>
+<div class=adultEntry>
+<div class=settingCopy><strong>Channel listings</strong><small>Dial saves up to 300 listings per channel on this Mac and refreshes them weekly. Removing a channel deletes its saved listings.</small></div>
 <input id=adultName maxlength=160 autocomplete=off spellcheck=false placeholder="Channel name or Pornhub channel URL" aria-label="Pornhub channel name or URL">
-<button id=adultAdd>Add channel</button> <button id=adultSync>Refresh listings</button><small id=adultMsg role=status></small><div id=adultRows></div>
+<div class=accountActions><button id=adultSync>Refresh listings</button><button id=adultAdd>Add channel</button></div>
+<small id=adultMsg role=status></small>
+</div>
+<div id=adultRows></div>
 </div></div></details>
 <details id=hiddenCard ontoggle="if(this.open)hiddenList()"><summary id=hiddenCount><span>Hidden Channels<small>Restore channels to the guide</small></span><span id=hiddenTotal>0</span></summary><div id=hiddenList></div></details>
 </div>
@@ -763,16 +774,20 @@ function loadAdult(prefs){
 function showAdult(){
  $('adultToggle').setAttribute?.('aria-checked',String(adultEnabled))
  $('adultState').textContent=adultEnabled?'On':'Off'
+ $('adultTotal').textContent=adultEnabled?adultRows.length+(adultRows.length===1?' channel':' channels'):'Off'
  $('adultOptions').hidden=!adultEnabled
  const list=$('adultRows');list.replaceChildren()
  $('adultSync').disabled=adultReading||!adultRows.length
  if(!adultEnabled){$('adultMsg').textContent='';return}
  for(const c of adultRows){
    const row=el(list,'div','settingRow')
-   const name=el(row,'span','',c.number+' · '+c.name)
-   el(name,'small','',c.videos.length?' · '+c.videos.length+' videos':c.checked?' · No listings':' · Pending')
-   el(row,'button','','Open site').onclick=()=>openAdult(c)
-   el(row,'button','','Remove').onclick=()=>{
+   const copy=el(row,'div','settingCopy')
+   el(copy,'strong','',c.number+' · '+c.name)
+   const count=c.videos.length
+   el(copy,'small','',count?count+(count===1?' video':' videos'):c.checked?'No listings':'Pending')
+   const actions=el(row,'div','accountActions')
+   el(actions,'button','','Open site').onclick=()=>openAdult(c)
+   el(actions,'button','','Remove').onclick=()=>{
      removeAdult(c)
      if(padUsing)padMark($('adultAdd'))
    }
@@ -3566,11 +3581,6 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
  if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")
 }
-function updateStatusLabel(){
- if($('settings').open)window.webkit.messageHandlers.lineup.postMessage('updateStatus')
-}
-$('settings').addEventListener?.('toggle',updateStatusLabel)
-setInterval(updateStatusLabel,15000)
 restore([]);window.webkit.messageHandlers.lineup.postMessage('read')
 setInterval(tick,1000)
 </script>

@@ -233,9 +233,19 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         let script="""
         (()=>{
           if (\(twitch ? "location.origin!=='https://player.twitch.tv'||window===top" : "window!==top")) return
+          // Twitch may restore its own volume when the first frames arrive.
+          // Initialize each feed once and respect later manual adjustments.
+          const twitchFeed=\(twitch ? "true" : "false")
+          const initialized=new WeakSet()
           function report(){
             const v=document.querySelector('#movie_player video.html5-main-video,#player video') || document.querySelector('video')
-            if(v)window.webkit.messageHandlers.mediaState.postMessage(!v.paused&&!v.ended&&!v.error)
+            if(!v)return
+            if(twitchFeed&&!initialized.has(v)&&!v.ended&&!v.error){
+              v.volume=1
+              v.muted=false
+              if(!v.paused&&v.readyState>=3)initialized.add(v)
+            }
+            window.webkit.messageHandlers.mediaState.postMessage(!v.paused&&!v.ended&&!v.error)
           }
           for(const event of ['playing','pause','ended','emptied','error','loadedmetadata'])
             document.addEventListener(event,e=>{if(e.target.tagName==='VIDEO')report()},true)
@@ -603,13 +613,6 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         guard host===window.contentView else{return}
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
-        if s=="updateStatus" {
-            let last=updater.lastUpdateCheckDate.map {DateFormatter.localizedString(from:$0,dateStyle:.short,timeStyle:.short)}
-            let mode=updater.automaticallyChecksForUpdates ? "Ask before installing" : "Automatic checks off"
-            let status=mode+(last.map{" · Last check "+$0} ?? "")
-            host.callAsyncJavaScript("document.getElementById('updateStatus').textContent=statusText",arguments:["statusText":status],in:nil,in:.page,completionHandler:nil)
-            return
-        }
         if s=="updates" {updater.checkForUpdates();return}
         if s=="typing" || s=="tuning" {
             typing=s=="typing"

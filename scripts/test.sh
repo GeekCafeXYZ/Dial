@@ -12,6 +12,7 @@ runcheck(){
 swift -module-cache-path /tmp/dial-swift-cache Tests.swift
 swift -module-cache-path /tmp/dial-swift-cache XboxTests.swift
 ../.build/node/bin/node AdultPlaybackTests.js
+../.build/node/bin/node FeedVolumeTests.js
 ../.build/node/bin/node AdultListingsTests.js
 runcheck AdultListingTests AdultListings.swift YouTubeTV.swift
 runcheck GuideBackupTests DialPreferences.swift
