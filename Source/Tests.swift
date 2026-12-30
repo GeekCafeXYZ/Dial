@@ -551,6 +551,8 @@ js.evaluateScript(#"""
  document.createElement=tag=>tag==='iframe'?(frame=node()):node()
  selectChannel(channels.indexOf(tw))
  assert(!cinema&&twPlaying&&frame.src.includes('player.twitch.tv/?parent=ca.dforward.dial')&&frame.src.includes('channel=testuser')&&$('unsubscribe').disabled&&$('restart').disabled)
+ reportPlayback('twitch',true);assert($('playToggle').textContent==='Ⅱ Pause')
+ reportPlayback('twitch',false);assert($('playToggle').textContent==='▶ Play')
  const original=frame
  onYouTubeIframeAPIReady();selectChannel(index)
  assert(cinema&&frame===original&&previous===lastChannel)
@@ -581,10 +583,15 @@ js.evaluateScript(#"""
  assert(tuneNumber('101').includes('Second')&&category===allCategory&&!$('filter').value&&!cinema&&load.videoId==='bbbbbbbbbbb')
  const before=load
  assert(tuneNumber('101').includes('Second')&&load===before&&!cinema)
- assert(tuneNumber('999').includes('unavailable')&&load===before)
- hiddenIds.add(one.id);assert(tuneNumber('100').includes('unavailable')&&load===before);hiddenIds.clear()
- $('settings').open=true;assert(tuneNumber('100')===''&&load===before);$('settings').open=false
- document.activeElement={matches:()=>true};assert(tuneNumber('100')===''&&load===before);document.activeElement=null
+ assert(channels[numberIndex('999')].id===orange.id)
+ assert(channels[numberIndex('57')].id===yt.id)
+ assert(channels[numberIndex('58')].id===one.id)
+ assert(tuneNumber('99').includes('First'))
+ assert(tuneNumber('101').includes('Second'))
+ const currentLoad=load
+ hiddenIds.add(one.id);assert(tuneNumber('100').includes('Second')&&load===currentLoad);hiddenIds.clear()
+ $('settings').open=true;assert(tuneNumber('100')===''&&load===currentLoad);$('settings').open=false
+ document.activeElement={matches:()=>true};assert(tuneNumber('100')===''&&load===currentLoad);document.activeElement=null
  assert(tuneNumber('1').includes('Watch Later')&&index===0)
  setCinema(true)
  assert(tuneNumber('14').includes('Stream')&&cinema&&load.videoId===yt.stream.id)
@@ -682,7 +689,7 @@ js.evaluateScript(#"""
  $('musicToggle').onclick()
  assert(!prefs.musicEnabled&&!channels.some(c=>c.music)&&channels[index]===previous&&categoryCounts().get('Music')===1)
  openGuide(prefs);updateLive([])
- assert(!musicEnabled&&$('musicState').textContent==='Off'&&tuneNumber('3000').includes('unavailable'))
+ assert(!musicEnabled&&$('musicState').textContent==='Off'&&channels[numberIndex('3000')].id===host.id)
  $('musicToggle').onclick()
  assert(prefs.musicEnabled&&channels.filter(c=>c.music).length===55&&!visible(musicRows[1]))
  let stopped=false
@@ -1115,7 +1122,7 @@ js.evaluateScript(#"""
  list.children[1].onclick()
  assert(channels[index].name==='Dial Blogs'&&active&&prefs.dialOff[0]==='dial-news')
  list.children[2].onclick()
- assert(!channels.includes(dialChannels[2])&&tuneNumber('5').includes('unavailable')&&!lastChannel)
+ assert(!channels.includes(dialChannels[2])&&channels[numberIndex('5')].number===6&&!lastChannel)
  boot([fixture,other],prefs)
  assert(!channels.includes(newsChannel)&&!channels.includes(dialChannels[2])&&dialOff.size===2)
  for(const [i,c] of dialChannels.entries())if(!dialOff.has(c.id))list.children[i].onclick()
@@ -1232,7 +1239,7 @@ js.evaluateScript(#"""
  setCinema(true);padAction('dialer');padAction('select');padAction('live')
  assert($('dialer').open&&cinema)
  padAction('restart');assert(!dialInput)
- for(const key of '100')dialPress(key)
+ for(const key of '99')dialPress(key)
  padAction('live')
  assert(!$('dialer').open&&cinema&&channels[index].id===owner)
  setCinema(false)
@@ -1255,7 +1262,7 @@ js.evaluateScript(#"""
  assert(tvOpen&&posts.at(-1)==='adult:test-name')
  tvReturned()
  $('adultToggle').onclick()
- assert(!channels.some(c=>c.adult)&&tuneNumber('9001').includes('unavailable'))
+ assert(!channels.some(c=>c.adult)&&!channels[numberIndex('9001')]?.adult)
  $('adultToggle').onclick()
  assert(channels.filter(c=>c.adult).length===2)
  padAction('dialer');padAction('back');assert(!$('dialer').open)
@@ -1283,6 +1290,13 @@ async function testScheduledChannels(){
  const slot=at(c,sec())
  clock=slot.start+45
  assert(tuneNumber('9001').includes('Test Name')&&active&&shown.adult&&pageOpen&&!replay&&!tvOpen)
+ let badge
+ const cell={program:slot,title:'Example',firstElementChild:{prepend:b=>badge=b}}
+ markRelease(cell,clock)
+ assert(badge.textContent==='ADULT'&&badge.className==='adultBadge')
+ reportPlayback('adult',true);assert($('playToggle').textContent==='Ⅱ Pause')
+ reportPlayback('youtube',false);assert($('playToggle').textContent==='Ⅱ Pause')
+ reportPlayback('adult',false);assert($('playToggle').textContent==='▶ Play')
  const requests=()=>posts.filter(x=>x.adultKey)
  assert(requests().at(-1).seconds===45&&requests().at(-1).adultKey===slot.id.slice(3))
  assert(!posts.some(m=>m.video)&&!lastChannel&&$('unsubscribe').hidden)

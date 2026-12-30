@@ -15,7 +15,7 @@ final class DialWindow:NSWindow {
     }
 }
 
-class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let window = DialWindow(contentRect:NSRect(x:0,y:0,width:1180,height:825),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
     let gamepad = Gamepad()
     let origin = URL(string:"https://ca.dforward.dial/")!
@@ -224,6 +224,37 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     private var adultPlayer=false
     private var adultRequest:URLRequest?
     // Fit the whole YouTube player, with its own controls, in both the guide preview and fullscreen.
+    private var twitchFrame:WKFrameInfo?
+    // Observe the actual media element, including changes made by the site's controls.
+    // The isolated script has no access to the guide's account or settings handlers.
+    private func observePlayback(_ config:WKWebViewConfiguration,twitch:Bool){
+        let controller=config.userContentController
+        controller.add(self,contentWorld:.defaultClient,name:"mediaState")
+        let script="""
+        (()=>{
+          if (\(twitch ? "location.origin!=='https://player.twitch.tv'||window===top" : "window!==top")) return
+          function report(){
+            const v=document.querySelector('#movie_player video.html5-main-video,#player video') || document.querySelector('video')
+            if(v)window.webkit.messageHandlers.mediaState.postMessage(!v.paused&&!v.ended&&!v.error)
+          }
+          for(const event of ['playing','pause','ended','emptied','error','loadedmetadata'])
+            document.addEventListener(event,e=>{if(e.target.tagName==='VIDEO')report()},true)
+          report()
+        })()
+        """
+        controller.addUserScript(WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:!twitch,in:.defaultClient))
+    }
+    private func mediaState(_ message:WKScriptMessage){
+        guard let host=guideView,let page=message.webView,let playing=message.body as? Bool else{return}
+        let kind:String
+        if page===host,!message.frameInfo.isMainFrame,message.frameInfo.securityOrigin.host=="player.twitch.tv" {
+            twitchFrame=message.frameInfo
+            kind="twitch"
+        }else if page===watchPage,message.frameInfo.isMainFrame {
+            kind=adultPlayer ? "adult":"youtube"
+        }else{return}
+        host.callAsyncJavaScript("reportPlayback(kind,playing)",arguments:["kind":kind,"playing":playing],in:nil,in:.page,completionHandler:nil)
+    }
     private let watchStyle = """
     if(location.origin==='https://www.youtube.com' && location.pathname==='/watch'){
         const style=document.createElement('style')
@@ -277,7 +308,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                     if next <= 0 {
                         if next == 0 {
                             host.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
-                                arguments:["message":"Playback stalled ("+reason+"). Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
+                                arguments:["message":"Playback stalled ("+reason+"). Press Play to retry."],in:nil,in:.page,completionHandler:nil)
                         }
                         // Keep monitoring after a manual retry without repeating the notice.
                         self.checkPlayback(page,host:host,source:source,length:length,remaining:-1,lastReload:previous)
@@ -288,6 +319,8 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                     previous=resume
                     let controller=page.configuration.userContentController
                     controller.removeAllUserScripts()
+                    controller.removeScriptMessageHandler(forName:"mediaState",contentWorld:.defaultClient)
+                    self.observePlayback(page.configuration,twitch:false)
                     controller.addUserScript(WKUserScript(source:source+"(\(resume),\(length))",injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.page))
                     request.cachePolicy = .useProtocolCachePolicy
                     page.load(request)
@@ -298,6 +331,18 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     private func watchMessage(_ data:[String:Any],_ host:WKWebView){
+        if let kind=data["toggleVideo"] as? String {
+            let twitch=kind=="twitch"
+            guard twitch ? twitchFrame != nil : (kind=="youtube" && !adultPlayer),
+                  let page=twitch ? host : watchPage else{return}
+            page.callAsyncJavaScript("""
+                const video=document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video')
+                if(!video)return
+                if(video.paused||video.ended)await video.play()
+                else video.pause()
+                """,arguments:[:],in:twitch ? twitchFrame:nil,in:.defaultClient,completionHandler:nil)
+            return
+        }
         if data["toggleAdult"] as? Bool == true,adultPlayer,let page=watchPage {
             page.callAsyncJavaScript("""
                 return await window.dialTogglePlayback?.()
@@ -350,6 +395,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                 }
                 let style=WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:adultPlayer ? .page : .defaultClient)
                 config.userContentController.addUserScript(style)
+                observePlayback(config,twitch:false)
                 let page=WKWebView(frame:.zero,configuration:config)
                 page.navigationDelegate=self
                 host.addSubview(page)
@@ -387,7 +433,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                         default:reason="Waiting for the video to load."
                         }
                         host?.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
-                            arguments:["message":reason+" Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
+                            arguments:["message":reason+" Press Play to retry."],in:nil,in:.page,completionHandler:nil)
                     }
                 }
             }
@@ -440,6 +486,10 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         alert.messageText=message
         alert.beginSheetModal(for:window)
     }
+    private let twitchService=Twitch()
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{
+        twitchService.deferQuitIfExchanging() ? .terminateLater : .terminateNow
+    }
     func start(){
         let c = WKWebViewConfiguration()
         let account=Account()
@@ -448,10 +498,11 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
             return await self.confirmRemoval(title)
         }
         c.userContentController.addScriptMessageHandler(AdultListings(),contentWorld:.page,name:"adultListings")
-        c.userContentController.addScriptMessageHandler(Twitch(),contentWorld:.page,name:"twitch")
+        c.userContentController.addScriptMessageHandler(twitchService,contentWorld:.page,name:"twitch")
         c.userContentController.addScriptMessageHandler(IPTVHandler(),contentWorld:.page,name:"iptv")
         c.userContentController.addScriptMessageHandler(account,contentWorld:.page,name:"account")
         c.mediaTypesRequiringUserActionForPlayback = []
+        observePlayback(c,twitch:true)
         c.userContentController.add(self,name:"lineup")
         let view = WKWebView(frame:.zero,configuration:c)
         guideView=view
@@ -490,6 +541,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
         view.loadHTMLString(try! String(contentsOf:Bundle.main.url(forResource:"guide",withExtension:"html")!,encoding:.utf8),baseURL:origin)
     }
     func userContentController(_ controller:WKUserContentController,didReceive m:WKScriptMessage){
+        if m.name=="mediaState" {mediaState(m);return}
         guard m.frameInfo.isMainFrame,let host=m.webView,host===window.contentView else{return}
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
@@ -588,6 +640,7 @@ let app = NSApplication.shared
 if let url=Bundle.main.url(forResource:"Dial",withExtension:"icns"),let icon=NSImage(contentsOf:url){app.applicationIconImage=icon}
 app.setActivationPolicy(.regular)
 let host = Host()
+app.delegate=host
 let menu = NSMenu()
 func addMenu(_ name:String,_ items:[(String,String,String)]){
     let m = NSMenu(title:name)
