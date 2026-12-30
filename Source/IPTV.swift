@@ -199,6 +199,7 @@ actor IPTVGuides {
     typealias Reply = (Any?,String?) -> Void
     let revision:Int
     private var queue=[[String:Any]]()
+    private var head=0
     private var waiting:Reply?
     private var finished:Bool?
     init(_ revision:Int){self.revision=revision}
@@ -217,10 +218,19 @@ actor IPTVGuides {
         deliver()
     }
     private func deliver(){
-        guard let reply=waiting,!queue.isEmpty || finished != nil else {return}
+        guard let reply=waiting,head<queue.count || finished != nil else {return}
         waiting=nil
-        let batch=Array(queue.prefix(48))
-        queue.removeFirst(batch.count)
+        // Avoid shifting the remaining guide for every batch of 48 listings.
+        let end=min(head+48,queue.count)
+        let batch=Array(queue[head..<end])
+        head=end
+        if head==queue.count {
+            queue.removeAll(keepingCapacity:queue.count<=1024)
+            head=0
+        }else if head>=1024 && head>=queue.count/2 {
+            queue.removeFirst(head)
+            head=0
+        }
         reply(["events":batch,"finished":finished != nil && queue.isEmpty,"success":finished == true],nil)
     }
 }

@@ -457,31 +457,56 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     func webView(_ page:WKWebView,didFinish navigation:WKNavigation!){
         if page===watchPage {sizeWatchPage(page)}
     }
+    @objc func backupGuide(){
+        guard window.attachedSheet==nil else{return}
+        guard let raw=DialPreferences.store.string(forKey:"channels"),raw != "[]",!raw.isEmpty else{
+            guideWarning("Sync your YouTube channels before backing up the guide.")
+            return
+        }
+        let panel=NSSavePanel()
+        panel.allowedContentTypes=[.propertyList]
+        panel.canCreateDirectories=true
+        panel.nameFieldStringValue="Dial Guide "+Date.now.ISO8601Format().prefix(10)+".plist"
+        panel.prompt="Back Up"
+        panel.message="Save YouTube channel listings. Sign-ins, settings and other services are excluded."
+        panel.beginSheetModal(for:window){[weak self] response in
+            guard response == .OK,let url=panel.url,let self else{return}
+            Task { @MainActor in
+                do {
+                    try await Task.detached(priority:.userInitiated){try DialPreferences.exportGuide(raw,to:url)}.value
+                    _ = try? await self.guideView?.evaluateJavaScript("$('status').textContent='Guide backup saved.'")
+                } catch {self.guideWarning("Could not back up the guide. "+error.localizedDescription)}
+            }
+        }
+    }
     @objc func restoreGuideBackup(){
         guard let view=guideView,window.contentView===view,window.attachedSheet==nil else{return}
         let panel=NSOpenPanel()
         panel.allowedContentTypes=[.propertyList]
         panel.prompt="Restore Guide"
-        panel.message="Choose a Dial preferences backup. Only YouTube channel listings will be restored to an empty guide."
+        panel.message="Choose a Dial guide backup or preferences file. Only YouTube channel listings will be restored to an empty guide."
         panel.beginSheetModal(for:window){[weak self,weak view] response in
             guard response == .OK,let url=panel.url,let self,let view else{return}
-            do {
-                let raw=try DialPreferences.guideBackup(url)
+            Task { @MainActor in
+                let raw:String
+                do {
+                    raw=try await Task.detached(priority:.userInitiated){try DialPreferences.guideBackup(url)}.value
+                } catch {self.guideWarning("Choose a valid Dial backup with a saved YouTube guide.");return}
                 view.callAsyncJavaScript("return !busy && !submitting && !saved.length",arguments:[:],in:nil,in:.page){result in
                     let prefs=DialPreferences.store
                     let existing=prefs.string(forKey:"channels") ?? "[]"
                     guard (try? result.get()) as? Bool == true,existing=="[]" else{
-                        self.restoreWarning("Wait for sync to finish. Restore is only available when the saved guide is empty.")
+                        self.guideWarning("Wait for sync to finish. Restore is only available when the saved guide is empty.")
                         return
                     }
                     prefs.set(raw,forKey:"channels")
-                    guard prefs.synchronize() else{self.restoreWarning("macOS could not save the guide.");return}
+                    guard prefs.synchronize() else{self.guideWarning("macOS could not save the guide.");return}
                     view.callAsyncJavaScript("restore(JSON.parse(raw)); $('status').textContent='Guide restored from backup.'",arguments:["raw":raw],in:nil,in:.page,completionHandler:nil)
                 }
-            } catch { self.restoreWarning("Choose a Dial preferences file with a saved YouTube guide.") }
+            }
         }
     }
-    private func restoreWarning(_ message:String){
+    private func guideWarning(_ message:String){
         let alert=NSAlert()
         alert.messageText=message
         alert.beginSheetModal(for:window)
@@ -538,21 +563,54 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         }
         applyGuideSize()
         gamepad.start(view)
-        view.loadHTMLString(try! String(contentsOf:Bundle.main.url(forResource:"guide",withExtension:"html")!,encoding:.utf8),baseURL:origin)
+        guard let url=Bundle.main.url(forResource:"guide",withExtension:"html"),
+              let html=try? String(contentsOf:url,encoding:.utf8) else{
+            guideWarning("The guide could not be loaded. Please reinstall Dial.")
+            return
+        }
+        view.loadHTMLString(html,baseURL:origin)
+    }
+    private func saveGuideMessage(_ s:String)->Bool {
+        let d=DialPreferences.store
+        if s.hasPrefix("live:"),s.utf8.count<1500000 {
+            d.set(String(s.dropFirst(5)),forKey:"liveState")
+            return true
+        }
+        if s.hasPrefix("later:"),s.utf8.count<12000000 {
+            d.set(String(s.dropFirst(6)),forKey:"watchLater")
+            return true
+        }
+        if s.hasPrefix("prefs:"),s.utf8.count<500000 {
+            d.set(String(s.dropFirst(6)),forKey:"guidePrefs")
+            return true
+        }
+        if s.hasPrefix("stations:"),s.utf8.count<=500009 {
+            d.set(String(s.dropFirst(9)),forKey:"stingrayDirectory")
+            return true
+        }
+        if s.first == "[" && s.utf8.count < 15000000 {
+            d.set(s,forKey:"channels")
+            return true
+        }
+        return false
     }
     func userContentController(_ controller:WKUserContentController,didReceive m:WKScriptMessage){
         if m.name=="mediaState" {mediaState(m);return}
-        guard m.frameInfo.isMainFrame,let host=m.webView,host===window.contentView else{return}
+        guard m.frameInfo.isMainFrame,let host=m.webView,host===guideView else{return}
+        // A network sync can finish while Discover or Xbox owns the window.
+        // Keep saving its results, but route UI commands only from the visible guide.
+        if let value=m.body as? String,saveGuideMessage(value){return}
+        guard host===window.contentView else{return}
         if let data=m.body as? [String:Any]{watchMessage(data,host);return}
         guard let s=m.body as? String else{return}
-        if s=="updateStatus",host===guideView {
+        if s=="updateStatus" {
             let last=updater.lastUpdateCheckDate.map {DateFormatter.localizedString(from:$0,dateStyle:.short,timeStyle:.short)}
             let mode=updater.automaticallyChecksForUpdates ? "Ask before installing" : "Automatic checks off"
             let status=mode+(last.map{" · Last check "+$0} ?? "")
             host.callAsyncJavaScript("document.getElementById('updateStatus').textContent=statusText",arguments:["statusText":status],in:nil,in:.page,completionHandler:nil)
             return
         }
-        if s=="updates",host===guideView {updater.checkForUpdates();return}
+        if s=="updates" {updater.checkForUpdates();return}
         if s=="typing" || s=="tuning" {
             typing=s=="typing"
             if typing {clearNumber()}
@@ -565,13 +623,9 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             applyGuideSize()
             return
         }
-        if host===guideView,let page=TVPage(s) {clearNumber();typing=false;openTV(host,page:page);return}
+        if let page=TVPage(s) {clearNumber();typing=false;openTV(host,page:page);return}
         if s=="xbox" {openXbox(host);return}
         let d = DialPreferences.store
-        if host===guideView,s.hasPrefix("stations:"),s.utf8.count<=500009 {
-            d.set(String(s.dropFirst(9)),forKey:"stingrayDirectory")
-            return
-        }
         if s.hasPrefix("channel:") {
             let id=String(s.dropFirst(8))
             if id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil,
@@ -586,14 +640,6 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             NSCursor.setHiddenUntilMouseMoves(cinema)
             return
         }
-        if s.hasPrefix("live:"),s.utf8.count<1500000 {
-            d.set(String(s.dropFirst(5)),forKey:"liveState")
-            return
-        }
-        if s.hasPrefix("later:"),s.utf8.count<12000000 {
-            d.set(String(s.dropFirst(6)),forKey:"watchLater")
-            return
-        }
         if s.hasPrefix("last:") {
             let id=String(s.dropFirst(5))
             if id.isEmpty {d.removeObject(forKey:"lastChannel")}
@@ -602,16 +648,12 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             }
             return
         }
-        if s.hasPrefix("prefs:"),s.utf8.count<500000 {
-            d.set(String(s.dropFirst(6)),forKey:"guidePrefs")
-            return
-        }
         if s == "read" {
             let raw = d.string(forKey:"channels") ?? "[]"
             let categories=Bundle.main.url(forResource:"categories",withExtension:"json").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? "{}"
             let stations=d.string(forKey:"stingrayDirectory") ?? Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
-            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations,JSON.parse(categories))",arguments:["categories":categories,"stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
-        } else if s.first == "[" && s.utf8.count < 15000000 {d.set(s,forKey:"channels")}
+            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations,JSON.parse(categories),version)",arguments:["version":dialVersion,"categories":categories,"stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
+        }
     }
     func webView(_ w:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void){
         guard frame.isMainFrame else {completionHandler(nil);return}
@@ -655,6 +697,10 @@ let restoreItem=NSMenuItem(title:"Restore Guide from Backup…",action:#selector
 restoreItem.keyEquivalentModifierMask=[.command,.shift]
 restoreItem.target=host
 menu.item(at:0)?.submenu?.insertItem(restoreItem,at:0)
+let backupItem=NSMenuItem(title:"Back Up Guide…",action:#selector(Host.backupGuide),keyEquivalent:"b")
+backupItem.keyEquivalentModifierMask=[.command,.shift]
+backupItem.target=host
+menu.item(at:0)?.submenu?.insertItem(backupItem,at:0)
 let xboxMenu=NSMenu(title:"Xbox")
 menu.addItem(withTitle:"Xbox",action:nil,keyEquivalent:"").submenu=xboxMenu
 xboxMenu.addItem(withTitle:"Xbox Remote Play · 02",action:#selector(Host.tuneXbox),keyEquivalent:"2").target=host

@@ -84,6 +84,13 @@ import WebKit
 
     func start(in host:WKWebView){
         guard let window=host.window else {onClose?("Open Dial and try channel 02 again.");return}
+        guard let playbackURL=Bundle.main.url(forResource:"XboxPlayback",withExtension:"js"),
+              let playback=try? String(contentsOf:playbackURL,encoding:.utf8),
+              let codeURL=Bundle.main.url(forResource:"Xbox",withExtension:"js"),
+              let code=try? String(contentsOf:codeURL,encoding:.utf8) else{
+            onClose?("Xbox Remote Play resources are missing. Please reinstall Dial.")
+            return
+        }
         guide=host
         dialWindow=window
         surface.frame=host.bounds
@@ -95,13 +102,11 @@ import WebKit
             config.preferences.inactiveSchedulingPolicy = .none
             config.websiteDataStore=WKWebsiteDataStore(forIdentifier:UUID(uuidString:"A038DC1D-3242-44D0-AB24-21B685C79F21")!)
         }
-        let playback=try! String(contentsOf:Bundle.main.url(forResource:"XboxPlayback",withExtension:"js")!,encoding:.utf8)
         config.userContentController.addUserScript(WKUserScript(source:playback,injectionTime:.atDocumentStart,forMainFrameOnly:true,in:.page))
         config.mediaTypesRequiringUserActionForPlayback=[]
         config.applicationNameForUserAgent="Version/18.0 Safari/605.1.15"
         let name=DialPreferences.store.string(forKey:Self.choiceKey) ?? ""
-        let preferred=String(decoding:try! JSONEncoder().encode(name),as:UTF8.self)
-        let code=try! String(contentsOf:Bundle.main.url(forResource:"Xbox",withExtension:"js")!,encoding:.utf8)
+        let preferred=(try? JSONEncoder().encode(name)).map{String(decoding:$0,as:UTF8.self)} ?? "\"\""
         config.userContentController.add(self,contentWorld:Self.world,name:"consoleChoice")
         config.userContentController.addUserScript(WKUserScript(source:"const preferred="+preferred+";\n"+code,injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:Self.world))
         let web=WKWebView(frame:host.bounds,configuration:config)

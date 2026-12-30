@@ -1280,6 +1280,17 @@ async function testScheduledChannels(){
  card.open=true;assert(padItemVisible(row))
  let posts=[]
  window.webkit.messageHandlers.lineup.postMessage=m=>posts.push(m)
+ const many=Array.from({length:340},(_,i)=>({key:'item_'+i,title:'Show '+i,seconds:60+i}))
+ const large=adultVideos(many)
+ assert(large.length===300&&large[299][0]==='ph:item_299')
+ const station={...adultRow('example',9001),videos:large,anchor:clock}
+ let end=clock
+ for(const video of large){
+   assert(at(station,end).id===video[0])
+   end+=video[2]
+   assert(at(station,end-1).end===end)
+ }
+ assert(at(station,end).id===large[0][0]&&at(station,clock-1).id===large[299][0])
  const rows=[{key:'sampleA',title:'First',seconds:600,icon:'https://ei.phncdn.com/example.jpg'},{key:'sampleB',title:'Second',seconds:1200}]
  assert(adultVideos([...rows,rows[0],{key:'bad/url',title:'Bad',seconds:1},{key:'other',title:'Bad',seconds:-5}]).length===2)
  window.webkit.messageHandlers.adultListings={postMessage:async()=>rows}
@@ -1334,6 +1345,25 @@ async function testScheduledChannels(){
  $('hide').onclick()
  assert(!pageOpen&&!channels.includes(c)&&!adultRows.some(item=>item.id===c.id)&&!hiddenIds.has(c.id))
  assert(adultRows.length===1&&$('hide').textContent==='Hide channel'&&!$('playToggle').hidden)
+ const savedTime=clock
+ let fetched=0,cached=0
+ window.webkit.messageHandlers.adultListings.postMessage=async name=>{
+   if(name.startsWith('cached:')){cached++;return [{...many[0],updated:savedTime},...many.slice(1)]}
+   fetched++;return rows
+ }
+ boot([],{adultEnabled:true,adultRows:[{slug:'cached-channel',number:9001}],twitchEnabled:false,musicEnabled:false},[],null,'','auto','',{},'1.0.17')
+ await Promise.resolve()
+ assert($('appVersion').textContent==='Version 1.0.17')
+ assert(cached===1&&!fetched&&adultRows[0].videos.length===300)
+ clock=savedTime+week-1
+ await refreshAdult(false)
+ assert(fetched===0)
+ clock++
+ await refreshAdult(false)
+ assert(fetched===1&&adultRows[0].videos.length===2)
+ await refreshAdult()
+ assert(fetched===2)
+ clock=savedTime
  adultChecks=true
 }
 testScheduledChannels().catch(e=>{adultChecks=String(e)+' '+e.stack})

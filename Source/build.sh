@@ -35,8 +35,8 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>1.0.16</string>
-<key>CFBundleVersion</key><string>77</string>
+<key>CFBundleShortVersionString</key><string>1.0.17</string>
+<key>CFBundleVersion</key><string>78</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>

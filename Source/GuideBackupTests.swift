@@ -13,9 +13,16 @@ import Foundation
         let raw="["+row+"]"
         let restored=try read(raw)
         precondition(restored==raw)
+        try DialPreferences.exportGuide(raw,to:url)
+        let exported=try DialPreferences.guideBackup(url)
+        let plist=try PropertyListSerialization.propertyList(from:Data(contentsOf:url),format:nil) as! [String:String]
+        precondition(exported==raw && plist==["channels":raw])
+        precondition((try? DialPreferences.exportGuide("[]",to:url))==nil)
+        let retained=try DialPreferences.guideBackup(url)
+        precondition(retained==raw)
         for invalid in ["[]","invalid",raw.replacingOccurrences(of:"abcdefghijk",with:"bad/link"),"["+row+","+row+"]"] {
             precondition((try? read(invalid))==nil)
         }
-        print("PASS guide-only restore and rejection of malformed, empty or duplicate channels")
+        print("PASS guide-only backup round trip, safe overwrite, restore and rejection of malformed, empty or duplicate channels")
     }
 }

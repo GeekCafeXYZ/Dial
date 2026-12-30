@@ -393,6 +393,7 @@ body.wide #dialer[open]{display:block!important}
 #adultRows span{overflow-wrap:anywhere}
 #adultMsg{display:block;margin:8px 0}
 article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13px);padding-inline:9px}
+#appVersion{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
@@ -425,7 +426,7 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <button class=green id=laterImport>Import to channel 01</button>
 </dialog>
 <dialog id=settings aria-labelledby=settingsTitle>
-<div class=settingsHead><h2 id=settingsTitle>Settings</h2><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
+<div class=settingsHead><h2 id=settingsTitle>Settings</h2><small id=appVersion></small><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
 <small id=updateStatus></small>
 <div class=settingsBody>
 <section class=settingCard aria-label="Guide preferences">
@@ -469,7 +470,7 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <button id=ipManage><span>IPTV-ORG<small id=ipSummary>Choose countries and providers</small></span><span id=ipCount>Off</span> ›</button>
 <button class=serviceToggle id=musicToggle role=switch aria-checked=true aria-label="Stingray Music"><span>Stingray Music<small>Streamed from IPTV-ORG.</small></span><span id=musicState>On</span></button>
 <details id=adultCard class=settingCard><summary>Adult channels · 18+</summary><div>
-<p>Pornhub channels start at 9001. Channel names are saved on this Mac. Listings are visible to everyone using the guide while enabled. Enable only if you are 18 or older.</p>
+<p>Pornhub channels start at 9001. Dial saves up to 300 video listings per channel on this Mac and refreshes them weekly while enabled. Removing a channel deletes its saved listings. Listings are visible to everyone using the guide while enabled. Enable only if you are 18 or older.</p>
 <button class=serviceToggle id=adultToggle role=switch aria-checked=false><span>Show adult channels</span><span id=adultState>Off</span></button>
 <div id=adultOptions hidden>
 <input id=adultName maxlength=160 autocomplete=off spellcheck=false placeholder="Channel name or Pornhub channel URL" aria-label="Pornhub channel name or URL">
@@ -642,6 +643,8 @@ function tvReturned(message=''){
  else b.focus?.()
 }
 let adultEnabled=false,adultRows=[],adultRevision=0,adultReading=false,adultReturn=null
+let nextAdultUpdate=Infinity
+const adultLimit=300
 function adultVideos(rows){
  const seen=new Set(),videos=[]
  if(!Array.isArray(rows))return videos
@@ -650,54 +653,92 @@ function adultVideos(rows){
    if(typeof row.title!=='string'||!row.title.trim()||!Number.isInteger(row.seconds)||row.seconds<1||row.seconds>86400)continue
    seen.add(row.key)
    videos.push(['ph:'+row.key,row.title.trim().slice(0,240),row.seconds,null,'adult'])
-   if(videos.length===30)break
+   if(videos.length===adultLimit)break
  }
  return videos
 }
 function cancelAdult(){
+ nextAdultUpdate=Infinity
  adultRevision++
  if(adultReading)window.webkit.messageHandlers.adultListings?.postMessage('cancel:').catch(()=>{})
  adultReading=false
 }
-async function refreshAdult(){
+function applyAdultListings(c,rows){
+ const videos=adultVideos(rows)
+ if(!videos.length)return false
+ const icon=rows[0]?.icon
+ if(typeof icon==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)+phncdn\.com\//i.test(icon))c.icon=icon
+ // Preserve the playing slot until it ends, even if the newest page displaced it.
+ if(channels[index]===c&&shown){
+   let pos=videos.findIndex(v=>v[0]===shown.id)
+   if(pos<0&&active){
+     const current=c.videos.find(v=>v[0]===shown.id)
+     if(current){
+       if(videos.length===adultLimit)videos.pop()
+       videos.push(current);pos=videos.length-1
+     }
+   }
+   if(pos>=0)c.anchor=shown.start-videos.slice(0,pos).reduce((n,v)=>n+v[2],0)
+ }
+ c.videos=videos
+ if(channels[index]===c&&!active)preview()
+ return true
+}
+async function refreshAdult(force=true){
  const bridge=window.webkit.messageHandlers.adultListings
  if(!adultEnabled||!bridge||!adultRows.length||adultReading)return
  const run=++adultRevision
+ const stale=()=>run!==adultRevision||!adultEnabled
  adultReading=true
+ nextAdultUpdate=Infinity
  $('adultSync').disabled=true
  let completed=0
- for(const c of adultRows){
-   if(run!==adultRevision)return
-   $('adultMsg').textContent='Updating '+c.name+'…'
-   let videos=[],icon=''
-   try{
-     const rows=await bridge.postMessage(c.adult)
-     videos=adultVideos(rows)
-     icon=rows?.[0]?.icon
-   }catch{}
-   if(run!==adultRevision||!adultEnabled||!adultRows.includes(c))return
-   c.checked=true
-   if(typeof icon==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)+phncdn\.com\//i.test(icon))c.icon=icon
-   if(videos.length){
-     completed++
-     // Maintain the current slot when a refresh changes the order.
-     if(channels[index]===c&&shown){
-       const pos=videos.findIndex(v=>v[0]===shown.id)
-       if(pos<0&&active)continue
-       if(pos>=0)c.anchor=shown.start-videos.slice(0,pos).reduce((n,v)=>n+v[2],0)
+ const due=[]
+ try{
+   // Restore every cached channel before starting potentially slow network reads.
+   if(!force){
+     let restored=false
+     for(const c of adultRows){
+       if(c.checked)continue
+       let rows
+       try{rows=await bridge.postMessage('cached:'+c.adult)}catch{}
+       if(stale())return
+       if(!applyAdultListings(c,rows))continue
+       restored=true;c.checked=true
+       const updated=rows[0].updated
+       if(Number.isSafeInteger(updated)&&updated>0&&updated<=sec())c.due=updated+week
      }
-     c.videos=videos
-     if(channels[index]===c&&!active)preview()
+     if(restored){guide();showAdult()}
    }
-   guide()
+   for(const c of adultRows)if(force||!c.due||c.due<=sec())due.push(c)
+   for(const c of due){
+     if(stale())return
+     $('adultMsg').textContent='Updating '+c.name+'…'
+     let rows
+     try{rows=await bridge.postMessage(c.adult)}catch{}
+     if(stale())return
+     c.checked=true
+     if(applyAdultListings(c,rows)){
+       c.due=sec()+week
+       completed++
+     }else{
+       // Keep the last usable schedule on a temporary failure.
+       c.due=sec()+86400
+     }
+   }
+   if(due.length){
+     guide()
+     $('adultMsg').textContent=completed+' of '+due.length+' channels updated.'+(completed<due.length?' Previous listings retained where available. Open the site to check access.':'')
+   }
+ }finally{
+   if(!stale()){
+     adultReading=false
+     nextAdultUpdate=Math.min(...adultRows.map(c=>c.due||sec()+86400))
+     showAdult()
+   }
  }
- adultReading=false
- $('adultSync').disabled=false
- $('adultMsg').textContent=completed+' of '+adultRows.length+' channels updated.'+(completed<adultRows.length?' Open the site to check access, then return to retry.':'')
- showAdult()
 }
-$('adultSync').onclick=refreshAdult
-setInterval(()=>{if(adultEnabled)refreshAdult()},3600000)
+$('adultSync').onclick=()=>refreshAdult()
 function adultSlug(input){
  const value=input.trim().toLowerCase()
  const path=value.match(/^https:\/\/(?:www\.)?pornhub\.com\/channels\/([a-z0-9_-]+)\/?(?:[?#].*)?$/)
@@ -742,6 +783,9 @@ function removeAdult(c){
  adultRows=adultRows.filter(item=>item.id!==c.id)
  changeAdult()
  $('adultMsg').textContent='Channel removed.'
+ window.webkit.messageHandlers.adultListings?.postMessage('delete:'+c.adult).catch(()=>{
+   $('adultMsg').textContent='Channel removed. Could not delete the saved listings.'
+ })
 }
 function changeAdult(){
  cancelAdult()
@@ -752,7 +796,7 @@ function changeAdult(){
  padRow=null
  if(current?.adult&&index<0)chooseAfter(0)
  else guide()
- if(adultEnabled)refreshAdult()
+ if(adultEnabled)refreshAdult(false)
 }
 $('adultToggle').onclick=()=>{
  adultEnabled=!adultEnabled
@@ -2002,14 +2046,32 @@ $('liveScan').onclick=()=>{
 }
 setInterval(pollLive,120000)
 
+// Index cumulative durations once per playlist. Replacing a playlist releases
+// its index, and an active channel can change anchors without rebuilding it.
+const scheduleIndex=new WeakMap()
 function at(c,t){
  if(c.stream)return c.stream
- let cycle=c.videos.reduce((s,v)=>s+v[2],0)
+ const list=c.videos
+ if(!list.length)return null
+ let ends=scheduleIndex.get(list)
+ if(!ends||ends.length!==list.length){
+   let elapsed=0
+   ends=list.map(v=>elapsed+=v[2])
+   scheduleIndex.set(list,ends)
+ }
+ const cycle=ends[ends.length-1]
  if(!cycle)return null
- let seed=Array.from(c.id).reduce((s,ch)=>(s*31+ch.charCodeAt(0))>>>0,19)
- if((isMix(c)||c.adult)&&c.anchor!=null)seed=-c.anchor
- let start=t-((t+seed)%cycle+cycle)%cycle
- for(let [id,name,len,,kind,published,creator] of c.videos){if(start+len>t)return {id,name,len,published,creator,start,end:start+len,page:kind==='page'||kind==='adult',adult:kind==='adult'};start+=len}
+ const seed=(c.adult||isMix(c))&&c.anchor!=null?-c.anchor:
+   Array.from(c.id).reduce((s,ch)=>(s*31+ch.charCodeAt(0))>>>0,19)
+ const offset=((t+seed)%cycle+cycle)%cycle
+ let lo=0,hi=ends.length-1
+ while(lo<hi){
+   const mid=(lo+hi)>>1
+   if(ends[mid]<=offset)lo=mid+1
+   else hi=mid
+ }
+ const [id,name,len,,kind,published,creator]=list[lo],end=t-offset+ends[lo]
+ return {id,name,len,published,creator,start:end-len,end,page:kind==='page'||kind==='adult',adult:kind==='adult'}
 }
 function el(parent,tag,cls,label){
  let x=document.createElement(tag);x.className=cls;x.textContent=label??'';parent.append(x);return x
@@ -3170,8 +3232,10 @@ function tune(i,v=null){
 }
 function onYouTubeIframeAPIReady(){if(active&&!pageOpen&&!twPlaying&&!musicPlayer)tune(index,replay?shown:null)}
 function tick(){
- if(sec()>=ipCheckAt){ipFilter();ipStatus()}
- let t=sec();if($('clock').textContent!==fmt(t))$('clock').textContent=fmt(t)
+ const t=sec()
+ if(t>=ipCheckAt){ipFilter();ipStatus()}
+ if(t>=nextAdultUpdate)refreshAdult(false)
+ if($('clock').textContent!==fmt(t))$('clock').textContent=fmt(t)
  if(t>=newChange){
  rebuildNew()
  if(isMix(channels[index])&&!available(channels[index])){chooseAfter(index+1);return}
@@ -3417,9 +3481,10 @@ async function sync(refresh,oauth=false){
  for(let i=0;i<pending.length;i+=50){
  const batch=pending.slice(i,i+50)
  const info=await api('channels',{part:'snippet,contentDetails',id:batch.map(c=>c.id).join(','),maxResults:50})
+ const detailsByID=new Map((info.items||[]).map(item=>[item.id,item]))
  for(const c of batch){
  if(removedInSync.has(c.id))continue
- const item=info.items.find(x=>x.id===c.id)
+ const item=detailsByID.get(c.id)
  const fresh={...c,videos:[]}
  if(item){
  fresh.name=item.snippet.title;fresh.icon=item.snippet.thumbnails?.default?.url
@@ -3467,7 +3532,8 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
  showSize(key)
  window.webkit.messageHandlers.lineup.postMessage('size:'+key)
 }
-function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={}){
+function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={},version=''){
+ $('appVersion').textContent=version?'Version '+version:''
  ipCatalog=catalog
  loadAdult(prefs)
  dialOff=new Set(dialChannels.filter(c=>Array.isArray(prefs.dialOff)&&prefs.dialOff.includes(c.id)).map(c=>c.id))
@@ -3495,7 +3561,7 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
 
  category=allCategory
  hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID);connect("startup")
- if(adultEnabled)refreshAdult()
+ if(adultEnabled)refreshAdult(false)
  if(musicEnabled&&window.fetch)refreshMusic()
  if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")

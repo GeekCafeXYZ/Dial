@@ -22,17 +22,17 @@ import Foundation
             }
         }
         readPage()
-        for id in 0..<201 { pages.append(["id":id]) }
+        for id in 0..<4097 { pages.append(["id":id]) }
         precondition(output == [0] && !finished)
         pages.finish(true)
-        for _ in 0..<5 { readPage() }
-        precondition(finished && output==Array(0..<201))
+        for _ in 0..<86 { readPage() }
+        precondition(finished && output==Array(0..<4097))
         let cancelled=GuideDelivery(2)
         var stopped=false
         cancelled.next{data,_ in stopped=(data as? [String:Any])?["success"] as? Bool == false}
         cancelled.finish(false)
         precondition(stopped)
-        print("PASS 201 ordered channel updates, final batch and cancellation")
+        print("PASS 4097 ordered channel updates, final batch and cancellation")
         let now = 1735689600
         let xml = """
         <tv>

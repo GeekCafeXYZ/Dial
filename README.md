@@ -43,7 +43,11 @@ Tap **View/Options** for the channel dialer or hold it for Settings. Use the D-p
 
 **View channel** opens the selected creator in the YouTube TV interface with the same remote controls as Discover.
 
-Optional **Adult channels** are off by default. Adults can add a Pornhub channel name or URL in Settings. Delete Channel removes the listing from both the guide and Settings. Dial builds schedules at 9001–9999 from up to 30 publicly listed videos per channel. The guide refreshes hourly. Channel names and numbers are saved locally, while video listings and the separate browsing session stay in memory. Use **Open site** for site verification if required. Availability and embedded playback depend on the provider.
+Optional **Adult channels** are off by default. Adults can add a Pornhub channel name or URL in Settings. Delete Channel removes the listing from both the guide and Settings. Dial builds schedules at 9001–9999 from up to 300 publicly listed videos per channel. Dial caches titles and durations locally and refreshes each enabled channel weekly. **Refresh listings** updates immediately. Deleting a channel removes its cache. The separate browsing session stays in memory. Use **Open site** for site verification if required. Availability and embedded playback depend on the provider.
+
+## Guide backups
+
+Choose **Dial → Back Up Guide…** (⇧⌘B) to save YouTube channel listings as a property list. Use **Restore Guide from Backup…** (⇧⌘I) when the saved guide is empty. The file excludes account credentials, settings, and other services. The installed version appears in Settings.
 
 ## Updates
 
@@ -55,7 +59,7 @@ Install the macOS Command Line Tools, then run these commands from the repositor
 
 ```sh
 bash Source/build.sh
-(cd Source && swift Tests.swift)
+bash scripts/test.sh
 open Dial.app
 ```
 
