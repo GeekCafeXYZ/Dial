@@ -1062,6 +1062,10 @@ checkVersion().catch(e=>{versionChecks=String(e)+' '+e.stack})
 """#)
 guard js.evaluateScript("versionChecks===true")!.toBool() else {print(js.evaluateScript("String(versionChecks)")!.toString()!);exit(1)}
 print("PASS local category overrides, automatic reset, manual guide download, delayed and stale results, schedule filtering, return, timestamp and failure recovery")
+precondition(html.contains("--logo-corners:var(--guide-radius) 0 0 var(--guide-radius)") &&
+             html.contains("clip-path:inset(0 round var(--logo-corners))") &&
+             html.contains(".stationPhoto,.stationLogo{display:block;border-radius:inherit;"))
+print("PASS channel photos and filtered logos share the guide’s left corner mask")
 precondition(html.contains(".avatar.hasLogo{background:linear-gradient") && html.contains(".stationLogo{opacity:1;filter:drop-shadow"))
 precondition(html.contains("#youtubeCard :is(#ytManage,#laterManage)") && html.contains("#ytManage::after,#laterManage::after"))
 js.evaluateScript(#"""
