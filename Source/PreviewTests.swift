@@ -7,7 +7,7 @@ let source = try String(contentsOfFile:"main.swift",encoding:.utf8)
 let style = source.components(separatedBy:"private let watchStyle = \"\"\"")[1].components(separatedBy:"\"\"\"")[0].components(separatedBy:"`")[1]
 let guide = try String(contentsOfFile:"../Dial.app/Contents/Resources/guide.html",encoding:.utf8)
 let top = guide.components(separatedBy:"<dialog")[0]
-precondition(!top.contains(">Watch TV</button>") && !top.contains(">Watch Later</button>") && top.contains(">Settings</button>"))
+precondition(!top.contains(">Watch TV</button>") && top.contains(">Settings</button>"))
 let sizes = [(608,342),(1512,982),(416,234)]
 let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
 let web = WKWebView(frame:CGRect(x:0,y:0,width:608,height:342),configuration:config)

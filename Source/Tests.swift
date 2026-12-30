@@ -203,37 +203,10 @@ assert(!categoryCounts().has('Music'))
 """#)
 print("PASS guide categories, playback continuity, hidden channels, wraparound, fullscreen bumpers and return")
 js.evaluateScript(#"""
-let laterPassed=false
-async function testLater(){
- pinLater=true
- category=allCategory
- let source=[fixture('news',['25']),fixture('sports',['17'])]
- restore(source)
- assert(channels[0]===laterChannel&&listed(laterChannel)&&index===13)
- assert(channels[13].id==='news'&&saved.length===2)
- const ids=laterIds('Video ID,Time Added\r\n"abcdefghijk","2026"\r\nhttps://youtu.be/ABCDEFGHIJK?t=80\nhttps://www.youtube.com/watch?v=abcdefghijk&list=WL\n12345678901\nhttps://youtube.com/shorts/mnopqrstuvw')
- assert(ids.join(',')==='abcdefghijk,ABCDEFGHIJK,12345678901')
- const fetchBatch=async batch=>[...batch].reverse().map(id=>({id,snippet:{title:id,liveBroadcastContent:'none'},status:{embeddable:true},contentDetails:{duration:id==='12345678901'?'PT3M':'PT8M'}}))
- const resolved=await resolveLater(ids,fetchBatch)
- assert(resolved.length===2&&resolved[0][0]===ids[0]&&resolved[1][0]===ids[1])
- laterChannel.videos=resolved
- restore(source)
- assert(index===0&&channels[0]===laterChannel&&channels.length===15&&saved.length===2)
- assert($('unsubscribe').disabled&&$('hide').disabled)
- assert(at(laterChannel,shown.end).id!==shown.id)
- switchCategory('News');assert(!listed(laterChannel))
- switchCategory(allCategory);assert(listed(laterChannel))
- restore(source);assert(channels.length===15&&laterChannel.videos.length===2)
- laterPassed=true
-}
-testLater().catch(e=>{laterPassed=e.message})
-"""#)
-precondition(js.evaluateScript("laterPassed===true")!.toBool())
-print("PASS reserved channel 01, CSV and URL import, ordering, duplicates, Shorts, playback, categories and refresh")
-js.evaluateScript(#"""
+guideReady=true
 let livePass=false
 async function testLive(){
- hiddenIds.clear();pinLater=true;laterChannel.videos=[];category=allCategory;signed=true
+ hiddenIds.clear();category=allCategory;signed=true
  const host=fixture('UCabcdefghijklmnopqrstuv',['20'])
  const event=(state='live')=>({id:'liveID',snippet:{title:'Live test',channelId:host.id,liveBroadcastContent:state},status:{embeddable:true},liveStreamingDetails:{actualStartTime:new Date((sec()-60)*1000).toISOString()}})
  const first=event()
@@ -245,7 +218,7 @@ async function testLive(){
  assert(initial.length===86&&initial[0].number===14&&initial[85].number===99)
  assert(assignLive([many[1],many[1]],initial)[0].number===15)
  restore([host])
- assert(channelNumber(channels[13],13)==='100')
+ assert(channelNumber(channels[12],12)==='100')
  let state='upcoming'
  window.webkit.messageHandlers.account.postMessage=async m=>{
  if(m.route==='playlistItems'){assert(m.params.playlistId==='UULVabcdefghijklmnopqrstuv');return JSON.stringify({items:[{contentDetails:{videoId:'liveID'}}]})}
@@ -255,11 +228,11 @@ async function testLive(){
  await discoverLive([host])
  assert(liveWatch.has('liveID')&&broadcasts.length===0)
  state='live';await pollLive()
- assert(channels[13].stream.id==='liveID'&&channelNumber(channels[13],13)==='14'&&channelNumber(channels[14],14)==='100')
- assert(index===14&&categoryCounts().get('Live now')===1)
+ assert(channels[12].stream.id==='liveID'&&channelNumber(channels[12],12)==='14'&&channelNumber(channels[13],13)==='100')
+ assert(index===13&&categoryCounts().get('Live now')===1)
  let loadedArgs;ready=true;player={loadVideoById:v=>loadedArgs=v}
- selectChannel(13);assert(loadedArgs.videoId==='liveID'&&!('startSeconds' in loadedArgs)&&!cinema&&$('restart').disabled)
- selectChannel(13);assert(cinema)
+ selectChannel(12);assert(loadedArgs.videoId==='liveID'&&!('startSeconds' in loadedArgs)&&!cinema&&$('restart').disabled)
+ selectChannel(12);assert(cinema)
  state='none';await pollLive()
  assert(!cinema&&!broadcasts.length&&channels[index].id===host.id&&!liveWatch.size)
  livePass=true
@@ -335,29 +308,25 @@ for(const state of [true,false]){
  signed=state;busy=state;buttons()
  assert($('accountButton').textContent==='Settings')
 }
-$('settings').open=true
-$('laterManage').onclick()
-assert(!$('settings').open&&$('laterBox').open)
-$('laterBox').close()
 """#)
-print("PASS stable Settings label and Watch Later management")
+print("PASS stable Settings label")
 js.evaluateScript(#"""
-pinLater=true;laterChannel.videos=[];broadcasts=[];category=allCategory
+broadcasts=[];category=allCategory
 restore([fixture('test',['25'])])
-assert(channels[1]===xboxChannel&&channelNumber(channels[1],1)==='02'&&channelNumber(channels[13],13)==='100')
+assert(channels[0]===xboxChannel&&channelNumber(channels[0],0)==='02'&&channelNumber(channels[12],12)==='100')
 assert(listed(xboxChannel)&&!available(xboxChannel))
 switchCategory('Gaming');assert(listed(xboxChannel))
 switchCategory('News');assert(!listed(xboxChannel))
 switchCategory(allCategory)
 let xboxEvents=[]
 window.webkit.messageHandlers.lineup.postMessage=m=>xboxEvents.push(m)
-selectChannel(1);selectChannel(1)
+selectChannel(0);selectChannel(0)
 assert(xboxOpen&&xboxEvents.join(',')==='xbox')
 let before=index;padAction('next');assert(index===before&&category===allCategory)
 xboxReturned()
 assert(!xboxOpen)
 updateLive([])
-assert(channels[1]===xboxChannel&&channels.filter(x=>x===xboxChannel).length===1)
+assert(channels[0]===xboxChannel&&channels.filter(x=>x===xboxChannel).length===1)
 """#)
 print("PASS Xbox 02, category routing, one launch per selection, controller isolation, return, live refresh")
 js.evaluateScript(#"""
@@ -368,7 +337,7 @@ async function testQuotaRecovery(){
  assert(quotaReset(first)===Date.parse('2026-12-27T08:00:00Z')/1000)
  assert(quotaReset(Date.parse('2026-03-08T08:00:00Z')/1000)===Date.parse('2026-03-09T07:00:00Z')/1000)
  clock=first
- resetLive();hiddenIds.clear();pinLater=true;category=allCategory;signed=true;active=false
+ resetLive();hiddenIds.clear();category=allCategory;signed=true;active=false
  let calls=0,quota=true,cache=null,playlists=0
  const source=fixture('UCabcdefghijklmnopqrstuv',['20'])
  restore([source])
@@ -391,7 +360,7 @@ async function testQuotaRecovery(){
  await pollLive();assert(playlists===1&&broadcasts.length===1&&broadcasts[0].number===14)
  fullSyncAt=sec();saveLive();resetLive();liveCache=cache
  await connect('startup')
- assert(playlists===1&&broadcasts.length===1&&channels[13].stream.id==='abcdefghijk')
+ assert(playlists===1&&broadcasts.length===1&&channels[12].stream.id==='abcdefghijk')
  clock+=130
  liveSources=[];await checkLive()
  assert(playlists===2&&!liveFailure&&$('notice').textContent.includes('1 live now'))
@@ -423,9 +392,9 @@ async function testIndependentLive(){
  assert(quotaError($('status').textContent)&&!liveFailure&&!quotaUntil&&broadcasts.length===1)
  resetLive();restore(creators);breakLater=true;seen=0
  await checkLive()
- assert(!!quotaUntil&&broadcasts.length===1&&channels[13].number===14)
+ assert(!!quotaUntil&&broadcasts.length===1&&channels[12].number===14)
  assert(!categoryOrder.includes('Live links'))
- switchCategory(allCategory);stepCategory(1);assert(category===liveCategory&&listed(channels[13]))
+ switchCategory(allCategory);stepCategory(1);assert(category===liveCategory&&listed(channels[12]))
  stepCategory(1);assert(category!=='Live links')
  switchCategory(allCategory)
  hiddenIds.add(creators[0].id);assert(!listed(creators[0]))
@@ -439,7 +408,7 @@ print("PASS independent live discovery during guide quota errors, partial result
 js.evaluateScript(#"""
 let fallbackPass=false
 async function testLiveSearch(){
- resetLive();category=allCategory;active=false;hiddenIds.clear();signed=true;pinLater=true
+ resetLive();category=allCategory;active=false;hiddenIds.clear();signed=true
  const creators=Array.from({length:30},(_,i)=>fixture('UC'+String(i).padStart(22,'0'),['20']))
  creators[28].name='World News'
  creators[29].name='Test channel'
@@ -453,7 +422,7 @@ async function testLiveSearch(){
  return JSON.stringify({items:[{id:{videoId:'01234567890'},snippet:{title:'Not subscribed',channelId:'other',liveBroadcastContent:'live'}},{id:{videoId:'00000000000'},snippet:{title:'Upcoming',channelId:p.channelId,liveBroadcastContent:'upcoming'}},...(p.channelId===creators[28].id?[{id:{videoId:'abcdefghijk'},snippet:{title:'News',channelId:p.channelId,liveBroadcastContent:'live'}}]:[])]})
  }
  await discoverLive()
- assert(searched.length===24&&limitedSearch&&broadcasts.length===1&&channels[13].number===14&&channels[13].stream.name==='News')
+ assert(searched.length===24&&limitedSearch&&broadcasts.length===1&&channels[12].number===14&&channels[12].stream.name==='News')
  $('filter').value='Test channel';await checkLive()
  assert(searched.length===25&&searched[24]===creators[29].id&&broadcasts.length===1)
  await checkLive();assert(searched.length===25)
@@ -516,28 +485,25 @@ js.evaluateScript(#"""
  const stream={id:'live:aaaaaaaaaaa',owner:first.id,name:'Live',number:14,stream:{id:'aaaaaaaaaaa',name:'Live',live:true,end:Infinity},videos:[['aaaaaaaaaaa','Live',0]]}
  broadcasts=[stream]
  channels=combineGuide(channels)
- selectChannel(13)
- selectChannel(1)
+ selectChannel(12)
+ selectChannel(0)
  assert(lastChannel===second.id&&messages.filter(m=>m.startsWith('last:')).length===1)
  xboxOpen=false
  ready=true;player={loadVideoById:v=>last=v}
- boot([second,first],{},[],null,lastChannel)
- assert(active&&index===14&&channels[index].id===second.id&&!replay&&last.videoId==='bbbbbbbbbbb'&&last.startSeconds===sec()-shown.start)
+ boot([second,first],{},null,lastChannel)
+ assert(active&&index===13&&channels[index].id===second.id&&!replay&&last.videoId==='bbbbbbbbbbb'&&last.startSeconds===sec()-shown.start)
  for(const id of [stream.id,xboxChannel.id,'missing',second.id]){
-  boot(list,{hidden:[second.id]},[],null,id)
+  boot(list,{hidden:[second.id]},null,id)
   assert(!active)
  }
- ready=true;player={loadVideoById:v=>last=v}
- boot(list,{},first.videos,null,'WL')
- assert(active&&index===0&&last.videoId==='aaaaaaaaaaa')
 }
 """#)
-print("PASS startup by ID, current guide time, Watch Later, hidden and absent channels, Xbox and live exclusions")
+print("PASS startup by ID, current guide time, hidden and absent channels, Xbox and live exclusions")
 js.evaluateScript(#"""
 {
  const creator={id:'UC'+'t'.repeat(22),name:'Sample creator',videos:[['aaaaaaaaaaa','Sample',900]]}
  const yt={id:'live:abcdef01234',owner:creator.id,name:'YouTube live',stream:{id:'abcdef01234',name:'Broadcast',live:true,start:sec()-60,end:Infinity},videos:[['abcdef01234','Broadcast',0]]}
- category=allCategory;hiddenIds.clear();pinLater=true;broadcasts=[];padRow=null;setCinema(false)
+ category=allCategory;hiddenIds.clear();broadcasts=[];padRow=null;setCinema(false)
  restore([creator]);updateLive([yt])
  const ytNumber=yt.number
  const tw=twitchRow({id:'123',name:'Streamer',login:'TestUser',icon:'https://example.org/a.png',title:'Live now',game:'Demo',started:new Date(Date.now()-30000).toISOString()})
@@ -574,8 +540,8 @@ js.evaluateScript(#"""
  const yt={id:'live:abcdef01234',owner:one.id,name:'Stream',stream:{id:'abcdef01234',name:'Broadcast',live:true,start:sec()-60,end:Infinity},videos:[['abcdef01234','Broadcast',0]]}
  const messages=[]
  window.webkit.messageHandlers.lineup.postMessage=m=>messages.push(m)
- hiddenIds.clear();twitchRows=[];broadcasts=[];pinLater=true;tvOpen=xboxOpen=false
- category=allCategory;setCinema(false);laterChannel.videos=one.videos
+ hiddenIds.clear();twitchRows=[];broadcasts=[];tvOpen=xboxOpen=false
+ category=allCategory;setCinema(false)
  restore([one,two,orange]);updateLive([yt])
  let load=null
  ready=true;player={loadVideoById:v=>load=v}
@@ -592,7 +558,7 @@ js.evaluateScript(#"""
  hiddenIds.add(one.id);assert(tuneNumber('100').includes('Second')&&load===currentLoad);hiddenIds.clear()
  $('settings').open=true;assert(tuneNumber('100')===''&&load===currentLoad);$('settings').open=false
  document.activeElement={matches:()=>true};assert(tuneNumber('100')===''&&load===currentLoad);document.activeElement=null
- assert(tuneNumber('1').includes('Watch Later')&&index===0)
+ assert(channels[numberIndex('1')]===xboxChannel)
  setCinema(true)
  assert(tuneNumber('14').includes('Stream')&&cinema&&load.videoId===yt.stream.id)
  assert(tuneNumber('100').includes('First')&&cinema&&load.videoId==='aaaaaaaaaaa')
@@ -601,24 +567,24 @@ js.evaluateScript(#"""
  assert(tuneNumber('02')===''&&xboxOpen&&messages.includes('xbox'))
 }
 """#)
-print("PASS direct channel tuning, filters, hidden and missing channels, editing, Watch Later, live slots, fullscreen, orange channels and Xbox")
+print("PASS direct channel tuning, filters, hidden and missing channels, editing, live slots, fullscreen, orange channels and Xbox")
 js.evaluateScript(#"""
 {
- tvOpen=xboxOpen=false;setCinema(false);hiddenIds.clear();broadcasts=[];twitchRows=[];laterChannel.videos=[]
+ tvOpen=xboxOpen=false;setCinema(false);hiddenIds.clear();broadcasts=[];twitchRows=[]
  const vid=(id,age,kind=null)=>[id,id,600,'20',kind,clock-age]
  const a={id:'UC'+'a'.repeat(22),name:'Alpha',videos:[vid('aaaaaaaaaaa',30),vid('bbbbbbbbbbb',week),vid('ccccccccccc',-3)]}
  const b={id:'UC'+'b'.repeat(22),name:'Beta',videos:[vid('ddddddddddd',20,'page'),vid('aaaaaaaaaaa',30)]}
  restore([a,b])
- assert(channels[2]===newChannel&&channelNumber(newChannel,2)==='03'&&channelNumber(channels[13],13)==='100')
+ assert(channels[1]===newChannel&&channelNumber(newChannel,1)==='03'&&channelNumber(channels[12],12)==='100')
  assert(newChannel.videos.length===2&&newChannel.videos[0][0]==='ddddddddddd'&&newChannel.videos[0][4]==='page')
  hiddenIds.add(b.id);rebuildNew();assert(newChannel.videos.length===1)
  ready=true;player={loadVideoById:v=>last=v}
  assert(tuneNumber('3').includes('Dial Recents')&&shown.creator==='Alpha'&&last.videoId==='aaaaaaaaaaa')
  assert(!$('hide').disabled&&$('unsubscribe').disabled&&lastChannel==='dial-new')
  ready=true;player={loadVideoById:v=>last=v}
- restore([a,b],lastChannel);assert(active&&index===2)
+ restore([a,b],lastChannel);assert(active&&index===1)
  clock+=4;tick();assert(newChannel.videos.length===2)
- clock+=week;tick();assert(!available(newChannel)&&listed(newChannel)&&index!==2)
+ clock+=week;tick();assert(!available(newChannel)&&listed(newChannel)&&index!==1)
 }
 """#)
 print("PASS Dial Recents date window, duplicate removal, hidden creators, orange listings, number tuning, resume and expiry")
@@ -629,7 +595,7 @@ js.evaluateScript(#"""
  item('newsOther01',5,'20',['newsletter']),item('newsVideo01',300,'25'),item('newsVideo02',60,'22',['News']),item('newsExpired',week,'25')]}
  const hidden={id:'UC'+'d'.repeat(22),name:'Hidden',videos:[item('hiddenNews1',1,'25')]}
  hiddenIds.add(hidden.id);restore(JSON.parse(JSON.stringify([station,hidden])))
- assert(channels[3]===newsChannel&&channelNumber(newsChannel,3)==='04'&&channelNumber(channels[13],13)==='100')
+ assert(channels[2]===newsChannel&&channelNumber(newsChannel,2)==='04'&&channelNumber(channels[12],12)==='100')
  assert(newsChannel.videos.map(v=>v[0]).join(',')==='newsVideo02,newsVideo01')
  assert(newChannel.videos.length===3&&newChannel.name==='Dial Recents')
  switchCategory('News');assert(listed(newsChannel)&&!listed(newChannel))
@@ -651,9 +617,9 @@ js.evaluateScript(#"""
  assert(parseMusic('#EXTM3U\r\n#EXTINF:-1,Unsafe\r\nhttps://lotus.stingray.com.invalid/test.m3u8').length===0)
  assert(parseMusic('#EXTM3U\n#EXTINF:-1,Unsafe\nfile:///tmp/test.m3u8').length===0)
  const host={id:'UC'+'m'.repeat(22),name:'Channel',videos:[['ordinaryvid','Ordinary',650,'20']]}
- hiddenIds.clear();broadcasts=[];twitchRows=[];pinLater=true;padRow=null;category=allCategory;setCinema(false)
+ hiddenIds.clear();broadcasts=[];twitchRows=[];padRow=null;category=allCategory;setCinema(false)
  musicRows=rows;restore([host])
- assert(liveRowCount()===0&&channelNumber(channels[13],13)==='100'&&categoryCounts().get('Music')===55)
+ assert(liveRowCount()===0&&channelNumber(channels[12],12)==='100'&&categoryCounts().get('Music')===55)
  switchCategory('Music');assert(listed(rows[0])&&!listed(host))
  switchCategory(liveCategory);assert(!inCategory(rows[0])||category===allCategory)
  const oldCreate=document.createElement
@@ -669,7 +635,7 @@ js.evaluateScript(#"""
  onYouTubeIframeAPIReady();assert(musicPlayer===first)
  assert(tuneNumber('3054').includes(rows[54].name)&&cinema&&stops===1&&!first.src)
  first.onerror();assert(musicPlayer&&active)
- updateLive([]);assert(channels[index]===rows[54]&&channels.length===69)
+ updateLive([]);assert(channels[index]===rows[54]&&channels.length===68)
  musicPlayer.onerror();assert(!musicPlayer&&!active&&!cinema&&$('notice').textContent.includes('unavailable'))
  selectChannel(index);assert(musicPlayer)
  $('hide').onclick();assert(!musicPlayer&&!listed(rows[54])&&hiddenRows().some(c=>c===rows[54]))
@@ -682,7 +648,7 @@ js.evaluateScript(#"""
  let prefs
  window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
  const host={id:'UC'+'p'.repeat(22),name:'Other music',videos:[['ytMusicTest','Sample',600,'10']]}
- const openGuide=p=>boot([host],p,[],null,'','auto',stationList)
+ const openGuide=p=>boot([host],p,null,'','auto',stationList)
  openGuide({hidden:[musicRows[1].id]})
  assert(musicEnabled&&$('musicState').textContent==='On'&&categoryCounts().get('Music')===55)
  const previous=channels[index]
@@ -760,7 +726,7 @@ js.evaluateScript(#"""
  const host={id:'UC'+'p'.repeat(22),name:'Host',videos:[['ytMusicTest','Sample',600,'10']]}
  const playlist='#EXTM3U\n#EXTINF:-1,First\nhttps://lotus.stingray.com/a.m3u8'
  const extra='\n#EXTINF:-1,Second\nhttps://lotus.stingray.com/b.m3u8'
- boot([host],{musicEnabled:false},[],null,'','auto',stationList)
+ boot([host],{musicEnabled:false},null,'','auto',stationList)
  applyMusicDirectory(playlist)
  checkRefresh(!cached&&!channels.some(c=>c.music))
  $('musicToggle').onclick()
@@ -783,7 +749,7 @@ print("PASS disabled directory, cached lineup, active station reorder, invalid f
 js.evaluateScript(#"""
 {
  $('settings').open=false
- boot([{id:'UC'+'n'.repeat(22),name:'Normal',videos:[['sampleVideo','News',600]]}],{musicEnabled:false},[],null,'','auto',stationList)
+ boot([{id:'UC'+'n'.repeat(22),name:'Normal',videos:[['sampleVideo','News',600]]}],{musicEnabled:false},null,'','auto',stationList)
  assert(ipSelected.length===0&&!channels.some(c=>c.iptv)&&ipFiles.includes('ca.m3u')&&!ipFiles.includes('ca_stingray.m3u'))
  assert(!ipFile('../ca.m3u'))
  const raw='#EXTM3U\n#EXTINF:-1 tvg-id="Example.ca@SD",Example (720p)\nhttps://cdn.example.com/live.m3u8\n#EXTINF:-1,Unsafe\nfile:///bad.m3u8'
@@ -861,7 +827,7 @@ js.evaluateScript(#"""
  selectChannel(channels.indexOf(ipRows[0]))
  assert(messages.includes('last:'+key)&&musicPlayer.src===url)
  closeMusic();ipRows=[];ipLists.clear();ipSelected=[]
- boot([],{musicEnabled:false},[],null,key)
+ boot([],{musicEnabled:false},null,key)
  assert(!active)
  ipSelected=[file];pendingIPResume=key
  ipLists.set(file,[list[1],list[0]])
@@ -1062,12 +1028,13 @@ checkVersion().catch(e=>{versionChecks=String(e)+' '+e.stack})
 """#)
 guard js.evaluateScript("versionChecks===true")!.toBool() else {print(js.evaluateScript("String(versionChecks)")!.toString()!);exit(1)}
 print("PASS local category overrides, automatic reset, manual guide download, delayed and stale results, schedule filtering, return, timestamp and failure recovery")
-precondition(html.contains("--logo-corners:var(--guide-radius) 0 0 var(--guide-radius)") &&
+precondition(html.contains(".station:is(.padFocus,:focus-visible)::after{border:3px solid #fff") &&
+             html.contains("--logo-corners:var(--guide-radius) 0 0 var(--guide-radius)") &&
              html.contains("clip-path:inset(0 round var(--logo-corners))") &&
              html.contains(".stationPhoto,.stationLogo{display:block;border-radius:inherit;"))
 print("PASS channel photos and filtered logos share the guide’s left corner mask")
 precondition(html.contains(".avatar.hasLogo{background:linear-gradient") && html.contains(".stationLogo{opacity:1;filter:drop-shadow"))
-precondition(html.contains("#youtubeCard :is(#ytManage,#laterManage)") && html.contains("#ytManage::after,#laterManage::after"))
+precondition(html.contains("#youtubeCard #ytManage") && html.contains("#ytManage::after"))
 js.evaluateScript(#"""
 let renewalChecks=false
 async function checkRenewal(){
@@ -1103,7 +1070,7 @@ js.evaluateScript(#"""
  const other={id:'UC'+'r'.repeat(22),name:'Other',videos:[fixture.videos[0]]}
  let prefs,loaded
  window.webkit.messageHandlers.lineup.postMessage=s=>{if(typeof s==='string'&&s.startsWith('prefs:'))prefs=JSON.parse(s.slice(6))}
- broadcasts=[];twitchRows=[];ipRows=[];pinLater=true;connect=()=>{}
+ broadcasts=[];twitchRows=[];ipRows=[];connect=()=>{}
  window.fetch=null;window.webkit.messageHandlers.twitch=null
  const list=$('dialList')
  list.append=function(b){this.children.push(b)}
@@ -1112,8 +1079,8 @@ js.evaluateScript(#"""
  assert(list.children.length===11&&dialOff.size===0&&$('dialTotal').textContent==='11 of 11')
  const positions=new Set()
  for(let i=0;i<ids.length;i++){
-   const c=channels[i+4],n=i+5
-   assert(c.name==='Dial '+names[i]&&Number(channelNumber(c,i+4))===n)
+   const c=channels[i+3],n=i+5
+   assert(c.name==='Dial '+names[i]&&Number(channelNumber(c,i+3))===n)
    assert(c.videos.map(v=>v[0]).join(',')==='new'+ids[i]+',older'+ids[i])
    assert(at(c,sec()).creator===fixture.name&&at(c,sec()).id==='new'+ids[i])
    const a=node();dialLogo(a,c);positions.add(a.style.backgroundPosition)
@@ -1130,11 +1097,11 @@ js.evaluateScript(#"""
  boot([fixture,other],prefs)
  assert(!channels.includes(newsChannel)&&!channels.includes(dialChannels[2])&&dialOff.size===2)
  for(const [i,c] of dialChannels.entries())if(!dialOff.has(c.id))list.children[i].onclick()
- assert(channels.length===4&&channelNumber(channels[2],2)==='100'&&$('dialTotal').textContent==='0 of 11')
+ assert(channels.length===3&&channelNumber(channels[1],1)==='100'&&$('dialTotal').textContent==='0 of 11')
  list.children[10].onclick()
- assert(channelNumber(channels[2],2)==='13'&&channelNumber(channels[3],3)==='100')
+ assert(channelNumber(channels[1],1)==='13'&&channelNumber(channels[2],2)==='100')
  ready=true;player={loadVideoById:v=>loaded=v}
- boot([fixture,other],prefs,[],null,'dial-docs')
+ boot([fixture,other],prefs,null,'dial-docs')
  assert(channels[index].name==='Dial Docs'&&active&&loaded.videoId==='new27')
 }
 """#)
@@ -1240,7 +1207,7 @@ js.evaluateScript(#"""
  assert(dialInput==='100')
  padAction('right');padAction('select')
  assert(!$('dialer').open&&channels[index].id===owner&&active&&!cinema)
- setCinema(true);padAction('dialer');padAction('select');padAction('live')
+ setCinema(true);padAction('dialer');dialPress('3');padAction('live')
  assert($('dialer').open&&cinema)
  padAction('restart');assert(!dialInput)
  for(const key of '99')dialPress(key)
@@ -1355,7 +1322,7 @@ async function testScheduledChannels(){
    if(name.startsWith('cached:')){cached++;return [{...many[0],updated:savedTime},...many.slice(1)]}
    fetched++;return rows
  }
- boot([],{adultEnabled:true,adultRows:[{slug:'cached-channel',number:9001}],twitchEnabled:false,musicEnabled:false},[],null,'','auto','',{},'1.0.17')
+ boot([],{adultEnabled:true,adultRows:[{slug:'cached-channel',number:9001}],twitchEnabled:false,musicEnabled:false},null,'','auto','',{},'1.0.17')
  await Promise.resolve()
  assert($('appVersion').textContent==='Version 1.0.17')
  assert(cached===1&&!fetched&&adultRows[0].videos.length===300)
@@ -1378,7 +1345,7 @@ js.evaluateScript(#"""
 let partialGuidePass=false
 async function checkPartialGuide(){
  connect=originalConnect
- resetLive();signed=true;pinLater=true;active=false;armed=null;category=allCategory
+ resetLive();signed=true;active=false;armed=null;category=allCategory
  hiddenIds.clear();adultEnabled=false;musicEnabled=false;ipRows=[];twitchRows=[]
  restore([fixture('s22',['20'])])
  $('settings').showModal()
@@ -1422,7 +1389,7 @@ print("PASS checkpoint after 20, quota interruption after 21, open guide, previo
 js.evaluateScript(#"""
 let endedPass=false
 async function testEnded(){
- resetLive();hiddenIds.clear();signed=true;pinLater=true;active=false
+ resetLive();hiddenIds.clear();signed=true;active=false
  const creator=fixture('UCabcdefghijklmnopqrstuv',['20'])
  restore([creator])
  const archived='archive0001',pending='pending0001',fresh='newlive0001',unknown='unknown0001'
@@ -1459,7 +1426,7 @@ print("PASS ended broadcast cache, restart, account reset, expiry and rechecking
 js.evaluateScript(#"""
 let missingPlaylistPass=false
 async function testMissingLive(){
- resetLive();hiddenIds.clear();signed=true;pinLater=true;active=false
+ resetLive();hiddenIds.clear();signed=true;active=false
  const creator=fixture('UCabcdefghijklmnopqrstuv',['20'])
  restore([creator])
  let state,calls=0,reason='YouTube 404 · playlistNotFound'

@@ -342,7 +342,6 @@ func encoded(_ params:[String:String])->String {
             DialPreferences.store.removeObject(forKey:"lastChannel")
             DialPreferences.store.removeObject(forKey:"liveState")
             DialPreferences.store.removeObject(forKey:"channels")
-            DialPreferences.store.removeObject(forKey:"watchLater")
             return true
         }
         if op=="status"{return try await Vault.get("refresh") != nil}
@@ -371,7 +370,6 @@ func encoded(_ params:[String:String])->String {
                 DialPreferences.store.removeObject(forKey:"lastChannel")
                 DialPreferences.store.removeObject(forKey:"liveState")
                 DialPreferences.store.removeObject(forKey:"channels")
-                DialPreferences.store.removeObject(forKey:"watchLater")
                 return true
             }
         }

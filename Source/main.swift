@@ -586,10 +586,6 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             d.set(String(s.dropFirst(5)),forKey:"liveState")
             return true
         }
-        if s.hasPrefix("later:"),s.utf8.count<12000000 {
-            d.set(String(s.dropFirst(6)),forKey:"watchLater")
-            return true
-        }
         if s.hasPrefix("prefs:"),s.utf8.count<500000 {
             d.set(String(s.dropFirst(6)),forKey:"guidePrefs")
             return true
@@ -646,7 +642,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         if s.hasPrefix("last:") {
             let id=String(s.dropFirst(5))
             if id.isEmpty {d.removeObject(forKey:"lastChannel")}
-            else if (id.hasPrefix("iptv:") && id.utf8.count<=4096) || id=="WL" || id.range(of:"^dial-(new|news|blogs|gaming|film|auto|tech|hs|music|sports|docs)$",options:.regularExpression) != nil || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
+            else if (id.hasPrefix("iptv:") && id.utf8.count<=4096) || id.range(of:"^dial-(new|news|blogs|gaming|film|auto|tech|hs|music|sports|docs)$",options:.regularExpression) != nil || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
                 d.set(id,forKey:"lastChannel")
             }
             return
@@ -655,7 +651,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             let raw = d.string(forKey:"channels") ?? "[]"
             let categories=Bundle.main.url(forResource:"categories",withExtension:"json").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? "{}"
             let stations=d.string(forKey:"stingrayDirectory") ?? Bundle.main.url(forResource:"ca_stingray",withExtension:"m3u").flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
-            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(later),JSON.parse(cache),lastID,guideSize,stations,JSON.parse(categories),version)",arguments:["version":dialVersion,"categories":categories,"stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","later":d.string(forKey:"watchLater") ?? "[]","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
+            m.webView?.callAsyncJavaScript("boot(JSON.parse(raw),JSON.parse(prefs),JSON.parse(cache),lastID,guideSize,stations,JSON.parse(categories),version)",arguments:["version":dialVersion,"categories":categories,"stations":stations,"guideSize":guideSize.rawValue,"lastID":d.string(forKey:"lastChannel") ?? "","cache":d.string(forKey:"liveState") ?? "null","raw":raw,"prefs":d.string(forKey:"guidePrefs") ?? "{}"],in:nil,in:.page,completionHandler:nil)
         }
     }
     func webView(_ w:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void){

@@ -48,10 +48,7 @@ article .controls button{font-size:13px;padding:10px 12px}
 #categories>button{color:var(--lime);padding:7px 10px}
 body.wide #categories{display:none}
 @media(max-height:770px){main{margin:4px 0}#screen{width:min(46vw,55vh)}}
-#laterText{width:100%;background:#10131a;border:1px solid #414956;border-radius:9px;padding:12px;font:14px -apple-system;resize:vertical}
-#laterBox{width:540px}
-#laterStatus{color:var(--lime)}
-.laterEmpty{width:100%;height:100%;text-align:left;color:var(--lime)}
+.guideAction{width:100%;height:100%;text-align:left;color:var(--lime)}
 
 #liveScan{font-size:13px;color:#ff938c}
 .liveProgram{width:100%;background:#302029;border:1px solid #753841}
@@ -67,11 +64,11 @@ body.wide #categories{display:none}
 .row.watchRow .chosen{background:#73390f;box-shadow:inset 0 0 0 2px #ff922e;color:white}
 .row.watchRow .padFocus{background-color:#93430b!important}
 .row{content-visibility:auto;contain-intrinsic-height:var(--station-height)}
-.xboxRow .station,.xboxRow .laterEmpty{background:#113522;color:#d4ffde}
-.xboxRow .station small,.xboxRow .laterEmpty small{color:#97e7ad}
+.xboxRow .station,.xboxRow .guideAction{background:#113522;color:#d4ffde}
+.xboxRow .station small,.xboxRow .guideAction small{color:#97e7ad}
 .xboxRow .avatar{background:#159943;color:white;font-size:20px;font-weight:bold}
-.xboxRow .laterEmpty{display:flex;align-items:center;gap:16px;box-shadow:inset 3px 0 #41c969}
-.xboxRow .laterEmpty:hover,.xboxRow .station:hover{background:#19502e}
+.xboxRow .guideAction{display:flex;align-items:center;gap:16px;box-shadow:inset 3px 0 #41c969}
+.xboxRow .guideAction:hover,.xboxRow .station:hover{background:#19502e}
 #youtubeTV{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-weight:650}
 #youtubeTV::before{content:'';width:23px;height:16px;border-radius:5px;background:#ff0033 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath fill='white' d='M10 4L17 8L10 12Z'/%3E%3C/svg%3E") center/contain no-repeat}
 @media(max-width:1100px){#date{display:none}.bar{gap:6px}.bar input{width:130px}}
@@ -92,7 +89,7 @@ body.wide{background:black}
 .logo{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;padding:0 0 0 2px;
  background:linear-gradient(140deg,#edffb6,#b4eb51);box-shadow:inset 0 1px 2px white,0 3px 17px #beff5226;color:#172219}
 header{gap:8px}
-button,input,#laterText{
+button,input{
  background:var(--shine),#ffffff0b;border:1px solid #ffffff10;box-shadow:var(--rim),var(--lift);
  border-radius:40px;font-weight:580;letter-spacing:-.12px;
 }
@@ -146,7 +143,7 @@ progress::-webkit-progress-bar{background:#ffffff2e}
 progress::-webkit-progress-value{background:linear-gradient(90deg,#9ee6bb,#d5ff8a);box-shadow:0 0 10px #c6ff7844}
 
 
-.bar input,dialog input,#laterText{background:#08132555;box-shadow:inset 0 2px 5px #02081b44,0 1px 0 #ffffff24;cursor:text}
+.bar input,dialog input{background:#08132555;box-shadow:inset 0 2px 5px #02081b44,0 1px 0 #ffffff24;cursor:text}
 input::placeholder,textarea::placeholder{color:#bec9da}
 #filter{width:clamp(142px,16vw,255px);padding-left:16px}
 header button,header #filter{height:38px}
@@ -160,14 +157,20 @@ header button,header #filter{height:38px}
 .times{background:#10192ccd;overflow:hidden;height:32px;color:#dce7fc;font-weight:600;border-radius:12px;margin-bottom:6px}
 .corner{padding-left:12px;font-size:11px;letter-spacing:.65px}
 .row{margin-bottom:6px}
-.station,.slot,.laterEmpty{
+.station,.slot,.guideAction{
  --guide-radius:15px;border-radius:var(--guide-radius);background:#c5daff10;box-shadow:inset 0 1px 0 #ffffff16,inset 0 0 0 1px #ffffff09;
  border:none;letter-spacing:-.1px
 }
 .station{background:linear-gradient(120deg,#d2edff21,#deecff0e)}
 .stationLabel{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;flex:1;text-align:left}
 .stationLabel small{line-height:1.2;font-variant-numeric:tabular-nums}
-.station.chosen::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inherit;pointer-events:none}
+/* Paint selection above the clipped artwork, including filtered IPTV logos. */
+.station{isolation:isolate}
+.station:is(.chosen,.padFocus,:focus-visible)::after{
+ content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inherit;pointer-events:none
+}
+.station:is(.padFocus,:focus-visible){outline:none!important}
+.station:is(.padFocus,:focus-visible)::after{border:3px solid #fff;box-shadow:none}
 .avatar{box-shadow:0 1px 5px #0003,inset 0 1px 0 #ffffff57}
 .current{background:#c5daff20}
 .chosen{background:linear-gradient(130deg,#a1dfff38,#c2e7ff18);box-shadow:inset 0 0 0 1.5px #b9e6ffbf}
@@ -176,7 +179,7 @@ header button,header #filter{height:38px}
 .row.watchRow .chosen{background-color:#c65d124f;color:#fff;box-shadow:inset 0 0 0 1.5px #ffae60}
 .liveProgram,.liveStation{background:linear-gradient(120deg,#ff526a32,#fa657518)}
 .liveProgram small,.liveStation small{color:#ffb1b4}
-.xboxRow .station,.xboxRow .laterEmpty{background:linear-gradient(110deg,#3bee842c,#3aea8412)}
+.xboxRow .station,.xboxRow .guideAction{background:linear-gradient(110deg,#3bee842c,#3aea8412)}
 .row button:enabled:hover{background-color:#fff2}
 .padFocus{outline:3px solid #fff!important;background-color:#43729a!important;box-shadow:inset 0 0 18px #effaff42!important}
 #padHelp{border-color:#ffffff20;color:#e0e9fa}
@@ -186,7 +189,6 @@ dialog h2{margin:5px 0 18px;font-size:25px}
 dialog .controls{flex-wrap:wrap}
 dialog details{padding:14px;background:#ffffff0b;border-radius:16px;border:1px solid #ffffff10}
 dialog summary{font-weight:600;color:white}
-#laterText{border-radius:16px}
 @media(max-height:770px){body{padding-top:10px}article{padding-block:3px}article .controls{margin-block:9px}h1{margin-block:6px}}
 @media(prefers-reduced-motion:reduce){button{transition:none!important;transform:none!important}}
 @media(prefers-reduced-transparency:reduce){
@@ -196,9 +198,9 @@ dialog summary{font-weight:600;color:white}
 .settingCard,#twitchCard,#hiddenCard{padding:0;border-radius:18px;overflow:hidden;box-shadow:var(--rim),var(--lift);border:1px solid #ffffff10;background:var(--shine),#ffffff0b}
 #twitchCard{margin-top:16px;background:linear-gradient(120deg,#8e59f451,#bc90ff24);border-color:#bc90ff55}
 #twToggle,#twManage{background:transparent;border:none;border-radius:0;box-shadow:none;margin:0;--switch-color:#c397ff}
-#ytManage,#laterManage,#twManage,#hiddenCount{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 16px;font:600 14px -apple-system;letter-spacing:-.12px}
+#ytManage,#twManage,#hiddenCount{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 16px;font:600 14px -apple-system;letter-spacing:-.12px}
 #twManage{border-top:1px solid #dec6ff33;color:#f2eaff}
-#ytManage::after,#laterManage::after,#twManage::after,#hiddenCount::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto;opacity:.85}
+#ytManage::after,#twManage::after,#hiddenCount::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto;opacity:.85}
 #hiddenCount{list-style:none}
 #hiddenCount::-webkit-details-marker{display:none}
 #hiddenCount::after{margin-left:5px;transform:rotate(135deg)}
@@ -343,9 +345,9 @@ main{margin-bottom:15px}
 .colourGuide .row:not(.watchRow) .slot small{color:color-mix(in srgb,var(--genre) 68%,white)}
 .colourGuide .row .slot:not(.padFocus):hover{background-color:color-mix(in srgb,var(--genre) 30%,transparent)}
 #settings #youtubeCard,#ytCategories{border-color:#ff858566;background:linear-gradient(125deg,#762632dc,#361928f7 72%),#141b2b}
-#youtubeCard :is(#ytManage,#laterManage){border-radius:0;margin:0;border-width:1px 0 0;color:#ffe4e4;box-shadow:none;background:#ff626224}
-#youtubeCard :is(#ytManage,#laterManage):enabled:hover,#ytList button:not(.chosen):enabled:hover{background:#ff838338}
-#youtubeCard :is(#ytManage,#laterManage).padFocus,#ytList button.padFocus{background:#9f3949!important;color:white!important}
+#youtubeCard #ytManage{border-radius:0;margin:0;border-width:1px 0 0;color:#ffe4e4;box-shadow:none;background:#ff626224}
+#youtubeCard #ytManage:enabled:hover,#ytList button:not(.chosen):enabled:hover{background:#ff838338}
+#youtubeCard #ytManage.padFocus,#ytList button.padFocus{background:#9f3949!important;color:white!important}
 #youtubeCard strong,#ytCategories h2{color:#ffe4e4}
 #youtubeCard button,#ytCategories button{background:#ff626224;border-color:#ff9c9c55;color:#ffe4e4}
 #settings #youtubeCard #login,#ytCategories button.chosen{background:linear-gradient(#ffc5c5,#ff8d8d);color:#291319}
@@ -430,17 +432,6 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <div id=infoBody tabindex=0><div id=infoTime></div><h2 id=infoTitle></h2>
 <div id=infoMeta></div><p id=infoText aria-live=polite></p></div>
 </dialog>
-<dialog id=laterBox>
-<button id=laterDone style="float:right">Done</button>
-<div class=tag>CHANNEL 01</div><h2>Watch Later</h2>
-<p>YouTube keeps this playlist private, even when you sign in to Dial. <a id=laterLink target=_blank href="https://www.youtube.com/playlist?list=WL">Open Watch Later on YouTube ↗</a></p>
-<p>Copy video links from the list or select the Watch Later playlist CSV from <a href="https://takeout.google.com/" target=_blank>Google Takeout</a>. Dial checks the video IDs with YouTube and saves the schedule locally.</p>
-<textarea id=laterText rows=4 placeholder="Paste YouTube video links here"></textarea>
-<p>Or choose a playlist CSV</p><input id=laterCSV type=file accept=".csv">
-<small>Only embeddable videos over three minutes are included. Changes on YouTube require a fresh import.</small>
-<p id=laterStatus aria-live=polite></p>
-<button class=green id=laterImport>Import to channel 01</button>
-</dialog>
 <dialog id=settings aria-labelledby=settingsTitle>
 <div class=settingsHead><h2 id=settingsTitle>Settings</h2><small id=appVersion></small><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
 <div class=settingsBody>
@@ -461,7 +452,7 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <div class=accountActions><button class=green id=login>Sign in with Google</button><button id=logout hidden>Sign out</button><button id=cancel hidden>Cancel</button></div></div>
 <p id=signInHelp>Google opens in your browser. Dial requests read-only access to your subscriptions, including private ones.</p>
 <p id=status aria-live=polite></p>
-<button id=ytManage>Subscription categories</button> <button id=laterManage>Manage Watch Later</button>
+<button id=ytManage>Subscription categories</button>
 <div id=management hidden>
 <div class=settingRow><div class=settingCopy><strong>In-app unsubscribe</strong><small id=permissionText></small></div>
 <div class=accountActions><button id=permissionButton>Enable with Google</button><button id=stopPermission hidden>Cancel setup</button></div></div>
@@ -547,7 +538,6 @@ const samples=[
 ['Kurzgesagt',['h6fcK_fRYaI','The Egg — A Short Story',481],['sNhhvQGsMEc','The Fermi Paradox',377],['MBRqu0YOH14','The Great Filter',364],['JtUAAXe_0VI','The Most Efficient Way to Destroy the Universe',344]]
 ].map(([name,...videos],i)=>({name,videos,id:String(i)}))
 let channels=samples,saved=[],index=0,offset=0,active=false,replay=false,shown,player,ready=false,base,redrawAt=0,stamp='',generation=0
-const laterChannel={id:'WL',name:'Watch Later',videos:[]}
 const newChannel={id:'dial-new',name:'Dial Recents',videos:[]}
 const newsChannel={id:'dial-news',name:'Dial News',videos:[]}
 const dialChannels=[newChannel,newsChannel,...[
@@ -605,7 +595,7 @@ function rebuildNew(list=saved){
  const now=sec(),unique=new Map()
  newChange=Infinity
  for(const c of list){
- if(!visible(c)||c.stream||c===laterChannel||isMix(c)||samples.includes(c))continue
+ if(!visible(c)||c.stream||isMix(c)||samples.includes(c))continue
  for(const v of c.videos){
  const date=v[5]||releaseDates.get(v[0])
  if(date>now)newChange=Math.min(newChange,date)
@@ -633,7 +623,7 @@ function rebuildNew(list=saved){
 const xboxChannel={id:'dial-xbox',name:'Xbox Remote Play',videos:[]}
 let tvOpen=false,tvOrigin='youtubeTV'
 function creatorID(c){
- if(!c||c.twitch||c.iptv||c.music||isMix(c)||c===laterChannel)return ''
+ if(!c||c.twitch||c.iptv||c.music||isMix(c))return ''
  const id=ownerId(c)
  return /^UC[A-Za-z0-9_-]{22}$/.test(id)?id:''
 }
@@ -855,7 +845,6 @@ function launchXbox(){
  pendingIPResume=''
  xboxOpen=true
  if($('settings').open)$('settings').close()
- if($('laterBox').open)$('laterBox').close()
  if(active&&index>=0)preview()
  $('notice').textContent=''
  window.webkit.messageHandlers.lineup.postMessage('xbox')
@@ -866,34 +855,7 @@ function xboxReturned(message=''){
  const row=padRows().find(r=>channels[r.channel]===xboxChannel)
  if(row)padPlace(row,null)
 }
-let pinLater=false,importingLater=false
-function listWithLater(list){
- return pinLater?combineGuide(list):list
-}
-function laterIds(text){
- const ids=new Set()
- for(const line of text.split(/\r?\n/)){
- const csvID=line.match(/^\s*"?([A-Za-z0-9_-]{11})"?\s*(?:,|$)/)
- if(csvID)ids.add(csvID[1])
- for(let m of line.matchAll(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s#]*?\bv=|youtu\.be\/)([\w-]{11})(?![\w-])/gi))ids.add(m[1])
- }
- return [...ids]
-}
-function showLater(){
- if($('settings').open)$('settings').close()
- $('laterStatus').textContent=laterChannel.videos.length?laterChannel.videos.length+' videos saved on this Mac. Import again to replace this copy.':'Import a copy to schedule your videos in Dial.'
- $('laterBox').showModal()
- if(padUsing)padMark($('laterDone'))
-}
-$('laterManage').onclick=showLater
-$('laterDone').onclick=()=>$('laterBox').close()
-$('laterBox').onclose=()=>{if(padUsing)padHome()}
-$('laterText').onpaste=e=>{
- const html=e.clipboardData?.getData('text/html')
- if(!html)return
- const ids=laterIds(html.replaceAll('&amp;','&'))
- if(ids.length){e.preventDefault();$('laterText').value=ids.join('\n');$('laterStatus').textContent=ids.length+' video links found.'}
-}
+let guideReady=false
 const releaseDates=new Map(),week=7*86400
 // Reuse descriptions already returned by sync without enlarging the saved lineup.
 const descriptions=new Map()
@@ -915,50 +877,6 @@ function videoRecord(v,seconds,kind=null){
  return record
 }
 function isNewRelease(date,now){return date>0&&date<=now&&now-date<week}
-async function resolveLater(ids,fetchBatch){
- const result=[]
- for(let j=0;j<ids.length;j+=50){
- const batch=ids.slice(j,j+50)
- const videos=await fetchBatch(batch)
- const byID=new Map(videos.map(v=>[v.id,v]))
- for(const id of batch){
- const v=byID.get(id)
- if(!v?.status?.embeddable||v.snippet.liveBroadcastContent!=='none')continue
- const seconds=duration(v.contentDetails.duration)
- if(seconds>180)result.push(videoRecord(v,seconds))
- }
- }
- return result
-}
-$('laterImport').onclick=async()=>{
- if(importingLater)return
- const status=$('laterStatus')
- if(!signed){status.textContent='Sign in with Google in Dial before importing.';return}
- importingLater=true;$('laterImport').disabled=true;$('laterDone').disabled=true
- try{
- const file=$('laterCSV').files[0]
- const ids=laterIds(file?await file.text():$('laterText').value)
- if(!ids.length)throw Error('Choose a playlist CSV or paste individual video links. The Watch Later page address alone cannot be imported.')
- const videos=await resolveLater(ids,async batch=>{
- status.textContent='Checking videos '+(ids.indexOf(batch[0])+1)+'–'+(ids.indexOf(batch[0])+batch.length)+' of '+ids.length
- const data=await account('api',{route:'videos',params:{part:'snippet,contentDetails,status',id:batch.join(',')}})
- return JSON.parse(data).items||[]
- })
- if(!videos.length)throw Error('No eligible videos found. Check that the videos allow embedding and are longer than three minutes.')
- const payload=JSON.stringify(videos)
- if(payload.length>2500000)throw Error('This list is too large to save. Please import a smaller selection.')
- window.webkit.messageHandlers.lineup.postMessage('later:'+payload)
- laterChannel.videos=videos
- category=allCategory;armed=null;offset=0;$('filter').value='';$('grid').scrollTop=0
- if(!active||index===0){index=0;preview()}
- guide()
- $('laterCSV').value='';$('laterText').value=''
- $('laterBox').close()
- $('notice').textContent='Channel 01 · '+videos.length+' Watch Later videos imported. '+(ids.length-videos.length)+' skipped.'
- }catch(e){status.textContent=e.message}
- finally{importingLater=false;$('laterImport').disabled=false;$('laterDone').disabled=false}
-}
-$('laterBox').oncancel=e=>{if(importingLater)e.preventDefault()}
 
 let twFilter={paid:false,extra:''}
 // IPTV-ORG subscriptions are independent of the existing Stingray music service.
@@ -1846,7 +1764,7 @@ function trimEnded(now){
  while(endedLive.size>endedLimit)endedLive.delete(endedLive.keys().next().value)
 }
 function saveLive(){
- if(!signed||!pinLater)return
+ if(!signed||!guideReady)return
  const rows=broadcasts.map(c=>[c.owner,c.number,c.stream.id,c.stream.name,c.stream.start,c.stream.verified||0])
  const state={searchState,limitedSearch,guideRetryAt,fullSyncAt,discoveredAt,quotaUntil,checked:liveChecked,rows,watch:[...liveWatch]}
  // Leave room for the native bridge's 1.5 MB limit even with Unicode titles.
@@ -1954,18 +1872,17 @@ function assignLive(entries,previous){
 }
 function liveRowCount(){return channels.reduce((n,c)=>n+(c.stream&&!c.music&&!c.iptv?1:0),0)}
 function channelNumber(c,i,count=liveRowCount()){
- if(c===laterChannel)return '01'
  if(c===xboxChannel)return '02'
  if(isMix(c)||c.stream||c.adult)return String(c.number).padStart(2,'0')
- return String(100+i-(channels[0]===laterChannel?firstLive-1-dialOff.size:0)-count)
+ return String(100+i-(channels[0]===xboxChannel?1+dialChannels.length-dialOff.size:0)-count)
 }
 function combineGuide(list){
- const regular=list.filter(c=>!c.stream&&!c.adult&&c!==laterChannel&&c!==xboxChannel&&!isMix(c))
- if(!pinLater)return regular
+ const regular=list.filter(c=>!c.stream&&!c.adult&&c!==xboxChannel&&!isMix(c))
+ if(!guideReady)return list
  const youtube=regular.some(c=>samples.includes(c))?[]:broadcasts
  const rows=twitchRows.length?assignLive([...youtube,...twitchRows],channels.filter(c=>c.stream&&!c.music&&!c.iptv)):youtube
  const stations=adultEnabled&&adultRows.length?[...ipRows.slice(0,5001),...adultRows,...ipRows.slice(5001)]:ipRows
- return [laterChannel,xboxChannel,...dialChannels.filter(c=>!dialOff.has(c.id)),...rows,...regular,...(musicEnabled?musicRows:[]),...stations]
+ return [xboxChannel,...dialChannels.filter(c=>!dialOff.has(c.id)),...rows,...regular,...(musicEnabled?musicRows:[]),...stations]
 }
 function updateLive(entries){
  const current=channels[index],focus=channels[padRow]?.id
@@ -2030,7 +1947,7 @@ async function inspectLive(ids,sources,run){
  if(!scanning||changed||hadTracked||tracked.size)saveLive()
 }
 async function discoverLive(list=liveSources.length?liveSources:saved,manual=false){
- if(!signed||scanning||checking||!pinLater)return
+ if(!signed||scanning||checking||!guideReady)return
  liveSources=list.filter(c=>regularPlaylist(c.id)&&!c.stream)
  if(!liveSources.length){liveLabel();return}
  const run=++scanID
@@ -2258,7 +2175,7 @@ function dialAction(k){
 }
 $('dialCancel').onclick=()=>$('dialer').close()
 function numberBlocked(){
- return $('dialer').open||$('showInfo').open||$('settings').open||$('laterBox').open||
+ return $('dialer').open||$('showInfo').open||$('settings').open||
   !!document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')
 }
 function tuneNumber(digits){
@@ -2274,7 +2191,7 @@ function tuneNumber(digits){
   launchXbox()
   return ''
  }
- if(!available(c))return c===laterChannel?'Watch Later is empty':'Channel '+digits+' unavailable'
+ if(!available(c))return 'Channel '+digits+' unavailable'
  if(!inCategory(c))category=allCategory
  $('filter').value=''
  padRow=null;padTime=null
@@ -2295,7 +2212,7 @@ if(document.addEventListener){
  const updateInputMode=()=>window.webkit.messageHandlers.lineup.postMessage(numberBlocked()?'typing':'tuning')
  document.addEventListener('focusin',updateInputMode)
  document.addEventListener('focusout',()=>queueMicrotask(updateInputMode))
- for(const dialog of [$('settings'),$('laterBox'),$('dialer'),$('showInfo')])dialog.addEventListener('close',updateInputMode)
+ for(const dialog of [$('settings'),$('dialer'),$('showInfo')])dialog.addEventListener('close',updateInputMode)
 }
 let infoRevision=0
 async function showProgramme(c,v){
@@ -2443,7 +2360,7 @@ async function populateChannel(api,c,all){
  c.availability={checked,regular,blocked,genre:Object.keys(categories).sort((a,b)=>categories[b]-categories[a])[0]||null}
 }
 function externalOnly(c){
- return !!(c&&c!==laterChannel&&!c.stream&&visible(c)&&!c.videos.length&&regularPlaylist(c.id)&&(c.regularSource||c.availability?.regular))
+ return !!(c&&!c.stream&&visible(c)&&!c.videos.length&&regularPlaylist(c.id)&&(c.regularSource||c.availability?.regular))
 }
 function rowMatches(c){
  return inCategory(c)||(externalOnly(c)&&(category===allCategory||genres(c).includes(category)))
@@ -2456,7 +2373,7 @@ function installGuide(list){
  $('demo').setAttribute?.('aria-pressed','false')
  $('mine').setAttribute?.('aria-pressed','true')
  rebuildNew()
- channels=listWithLater(saved)
+ channels=combineGuide(saved)
  index=current?channels.findIndex(c=>c.id===current.id):-1
  if(index<0&&current&&active&&samples.includes(current)){
    // The playing sample stays available until the user changes channels.
@@ -2479,9 +2396,9 @@ function refreshTools(){
  $('hide').textContent=c?.adult?'Delete Channel':'Hide channel'
  $('creator').hidden=!creatorID(c)
  $('unsubscribe').hidden=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch
- $('unsubscribe').disabled=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||c===laterChannel||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
+ $('unsubscribe').disabled=!!c?.adult||!!c?.music||!!c?.iptv||!!c?.twitch||!signed||!c||isMix(c)||channels===samples||samples.includes(c)||!!removingChannel
  $('unsubscribe').title=signed?'Remove subscription on YouTube':'Sign in to manage subscriptions'
- $('hide').disabled=!c||c===laterChannel
+ $('hide').disabled=!c
  $('hiddenTotal').textContent=String(hiddenRows().length)
 }
 function hiddenRows(){
@@ -2640,7 +2557,7 @@ function padAction(k){
  if(submitting)return
  if($('dialer').open){dialAction(k);return}
  if(k==='dialer'&&$('settings').open)k='account'
- if(k==='dialer'&&!$('settings').open&&!$('laterBox').open&&!$('showInfo').open){
+ if(k==='dialer'&&!$('settings').open&&!$('showInfo').open){
    document.activeElement?.blur?.()
    dialInput='';dialPos=0;$('dialer').showModal();drawDialer();return
  }
@@ -2652,16 +2569,15 @@ function padAction(k){
    }
    return
  }
- const modal=$('ytCategories').open?$('ytCategories'):$('ipSettings').open?$('ipSettings'):$('twSettings').open?$('twSettings'):$('laterBox').open?$('laterBox'):$('settings'),wide=document.body.classList.contains('wide')
+ const modal=$('ytCategories').open?$('ytCategories'):$('ipSettings').open?$('ipSettings'):$('twSettings').open?$('twSettings'):$('settings'),wide=document.body.classList.contains('wide')
  const step=['up','left','pageUp'].includes(k)?-1:1
  if(modal.open){
  if(modal===$('ytCategories')&&(k==='back'||k==='account')){ytBack();return}
- if(modal===$('laterBox')&&importingLater)return
- if((modal===$('ipSettings')||modal===$('twSettings')||modal===$('laterBox'))&&(k==='back'||k==='account')){modal.close();return}
+ if((modal===$('ipSettings')||modal===$('twSettings'))&&(k==='back'||k==='account')){modal.close();return}
  if(k==='back'||k==='account'){modal.close();padMark($('accountButton'));return}
  const items=Array.from(modal.querySelectorAll('button,summary,input,a,textarea')).filter(padItemVisible)
  let pos=items.indexOf(padFocus)
- if(k==='select'&&pos>=0){padFocus.focus();padFocus.click();if(!modal.open&&!$('laterBox').open&&!$('settings').open)padHome();return}
+ if(k==='select'&&pos>=0){padFocus.focus();padFocus.click();if(!modal.open&&!$('settings').open)padHome();return}
  if(['up','down','left','right','pageUp','pageDown','select'].includes(k))padMark(items[pos<0?0:(pos+step+items.length)%items.length])
  return
  }
@@ -2688,7 +2604,7 @@ function padAction(k){
  if(!b)return
  if(b.tagName==='INPUT'||b.tagName==='TEXTAREA'){b.focus();return}
  b.click()
- if($('showInfo').open||$('laterBox').open)return
+ if($('showInfo').open)return
  if(modal.open)padMark(b.id==='unsubscribe'?$('permissionButton'):$('login').disabled?modal.querySelector('button'):$('login'))
  else if(b.closest('.row')&&!document.body.classList.contains('wide'))padHome()
  return
@@ -2817,7 +2733,7 @@ function ipGenres(c){
 function guideGenre(c){
  if(c.adult)return allCategory
  if(c===xboxChannel)return 'Gaming'
- if(isMix(c)||c===laterChannel)return c.genre||allCategory
+ if(isMix(c))return c.genre||allCategory
  if(c.music)return 'Music'
  if(c.twitch)return 'Twitch'
  if(c.stream&&!c.iptv)return liveCategory
@@ -2912,10 +2828,10 @@ function genres(c){
 }
 function categoryCounts(){
  const counts=new Map([[allCategory,0]])
- for(const c of channels.filter(c=>(c.adult&&visible(c))||isMix(c)||c===laterChannel||c===xboxChannel||available(c)||externalOnly(c))){
+ for(const c of channels.filter(c=>(c.adult&&visible(c))||isMix(c)||c===xboxChannel||available(c)||externalOnly(c))){
  counts.set(allCategory,counts.get(allCategory)+1)
  if(isMix(c)&&c.genre&&available(c))counts.set(c.genre,(counts.get(c.genre)||0)+1)
- if(c.adult||c===laterChannel||isMix(c))continue
+ if(c.adult||isMix(c))continue
  if(c===xboxChannel){counts.set('Gaming',(counts.get('Gaming')||0)+1);continue}
  if(c.iptv){
    for(const label of ['IPTV',...genres(c)])counts.set(label,(counts.get(label)||0)+1)
@@ -2927,8 +2843,8 @@ function categoryCounts(){
  }
  return counts
 }
-function inCategory(c){if(c.adult)return adultEnabled&&available(c)&&category===allCategory;if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(c===laterChannel||isMix(c))return (category===allCategory||isMix(c)&&category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
-function listed(c){if(c.adult)return adultEnabled&&visible(c)&&category===allCategory&&c.name.toLowerCase().includes($('filter').value.toLowerCase());if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||((c===laterChannel||isMix(c))&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
+function inCategory(c){if(c.adult)return adultEnabled&&available(c)&&category===allCategory;if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(isMix(c))return (category===allCategory||category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
+function listed(c){if(c.adult)return adultEnabled&&visible(c)&&category===allCategory&&c.name.toLowerCase().includes($('filter').value.toLowerCase());if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||(isMix(c)&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
 function paintCategories(){
  const counts=categoryCounts()
  if(!counts.has(category))category=allCategory
@@ -3103,7 +3019,7 @@ function guide(){
  if(!c.icon)a.textContent='18+'
  a.style.backgroundColor='#ffb670';a.style.fontSize='18px'
  if(!c.videos.length){
-   el(tr,'button','laterEmpty clip',c.checked?'Listings unavailable · Check access':'Loading listings…').onclick=b.onclick
+   el(tr,'button','guideAction clip',c.checked?'Listings unavailable · Check access':'Loading listings…').onclick=b.onclick
    return
  }
  }
@@ -3111,7 +3027,7 @@ function guide(){
  row.classList.add('xboxRow')
  a.style.backgroundColor='#159943'
  b.title='Xbox Remote Play · Open fullscreen'
- const launch=el(tr,'button','laterEmpty','▶  Connect to Xbox')
+ const launch=el(tr,'button','guideAction','▶  Connect to Xbox')
  el(launch,'small','clip','Remote Play   ·   Esc or hold View + Menu to return')
  launch.onclick=launchXbox
  return
@@ -3122,15 +3038,7 @@ function guide(){
  if(!c.videos.length){
  const msg=quotaUntil>t||dateRetry>t?'Release dates unavailable · Try syncing later':missingDates.length?'Checking recent uploads…':'No videos from the past seven days'
  b.onclick=()=>$('settings').showModal()
- el(tr,'button','laterEmpty clip',msg).onclick=b.onclick
- return
- }
- }
- if(c===laterChannel){
- a.textContent='◷';a.style.backgroundColor='var(--lime)'
- if(!c.videos.length){
- b.onclick=showLater
- el(tr,'button','laterEmpty','Set up Watch Later　›　Import your playlist or open it on YouTube').onclick=showLater
+ el(tr,'button','guideAction clip',msg).onclick=b.onclick
  return
  }
  }
@@ -3140,7 +3048,7 @@ function guide(){
  const why=info?.blocked&&info.blocked===info.regular?'Embedding disabled for '+info.blocked+' checked uploads':busy&&!info?'Checking older uploads…':'No playable uploads in Dial'
  const open=()=>window.webkit.messageHandlers.lineup.postMessage('channel:'+c.id)
  b.onclick=open;b.title=c.name+' · Open on YouTube'
- const link=el(tr,'button','laterEmpty clip',why+'　·　Open on YouTube ↗')
+ const link=el(tr,'button','guideAction clip',why+'　·　Open on YouTube ↗')
  link.title=b.title;link.onclick=open
  return
  }
@@ -3214,7 +3122,7 @@ let pageOpen=false
 function layoutPage(open={}){
  if(!pageOpen)return
  const r=$('screen').getBoundingClientRect()
- window.webkit.messageHandlers.lineup.postMessage({...open,wide:document.body.classList.contains('wide'),rect:[r.left,r.top,r.width,r.height],hidden:$('settings').open||$('laterBox').open||$('showInfo').open||$('dialer').open})
+ window.webkit.messageHandlers.lineup.postMessage({...open,wide:document.body.classList.contains('wide'),rect:[r.left,r.top,r.width,r.height],hidden:$('settings').open||$('showInfo').open||$('dialer').open})
 }
 function closePage(){
  closeMusic()
@@ -3231,7 +3139,7 @@ if(window.ResizeObserver){
  }).observe($('grid'))
  new ResizeObserver(()=>layoutPage()).observe($('screen'))
  const modalObserver=new MutationObserver(()=>layoutPage())
- for(const id of ['settings','laterBox','showInfo','dialer'])modalObserver.observe($(id),{attributes:true,attributeFilter:['open']})
+ for(const id of ['settings','showInfo','dialer'])modalObserver.observe($(id),{attributes:true,attributeFilter:['open']})
  window.addEventListener('resize',()=>layoutPage())
 }
 function openPage(){
@@ -3397,7 +3305,7 @@ function use(list,resumeID=''){
  $('mine').setAttribute?.('aria-pressed',String(list!==samples))
  for(const c of dialChannels){c.anchor=null;c.videos=[]}
  index=-1;rebuildNew(list)
- channels=listWithLater(list);armed=null;index=channels.findIndex(available);offset=0;$('filter').value='';$('notice').textContent=''
+ channels=combineGuide(list);armed=null;index=channels.findIndex(available);offset=0;$('filter').value='';$('notice').textContent=''
  const resume=resumeID?channels.findIndex(c=>(c.resumeKey||c.id)===resumeID&&resumable(c)):-1
  if(resume>=0){
   selectChannel(resume)
@@ -3447,23 +3355,23 @@ async function connect(action){
  if(action==='login'){
  $('cancel').hidden=false
  status.textContent='Complete sign-in in your browser. '
- await account('login');lastChannel='';resetLive();laterChannel.videos=[];signed=true;restore([]);$('settings').showModal()
+ await account('login');lastChannel='';resetLive();signed=true;restore([]);$('settings').showModal()
  }else if(action==='configure'){
  await account('configure');status.textContent='Ready. Select Sign in with Google.';return
  }else if(action==='logout'){
- await account('logout');lastChannel='';resetLive();laterChannel.videos=[];enabled=false;signed=false;$('permissionStatus').textContent='';restore([]);status.textContent='Signed out. The local guide was cleared.';return
+ await account('logout');lastChannel='';resetLive();enabled=false;signed=false;$('permissionStatus').textContent='';restore([]);status.textContent='Signed out. The local guide was cleared.';return
  }else signed=await account('status')
  $('cancel').hidden=true
  await checkPermission().catch(()=>{enabled=false;managementUI()})
  if(signed){
  prepareDates();buttons()
- if(action==='startup'&&pinLater)guideRetryAt=liveCache?.guideRetryAt||0
- if(action==='startup'&&pinLater&&!saved.length&&guideRetryAt>sec()){
+ if(action==='startup'&&guideReady)guideRetryAt=liveCache?.guideRetryAt||0
+ if(action==='startup'&&guideReady&&!saved.length&&guideRetryAt>sec()){
  status.textContent='YouTube quota reached. Dial will retry after the reset.'
  $('accountButton').title=status.textContent
  return
  }
- if(action==='startup'&&pinLater&&saved.length){
+ if(action==='startup'&&guideReady&&saved.length){
  restoreLive()
  if(guideRetryAt<=sec()&&saved.some(c=>c.pendingGuide)){
    await sync(false,true)
@@ -3559,7 +3467,7 @@ async function sync(refresh,oauth=false){
  }))
  const pending=list.filter(c=>work.get(c.id).pendingGuide)
  completed=list.length-pending.length
- if(oauth&&pinLater){
+ if(oauth&&guideReady){
    liveSources=list.filter(c=>regularPlaylist(c.id)).map(c=>work.get(c.id))
    fullSyncAt=0
  }
@@ -3586,7 +3494,7 @@ async function sync(refresh,oauth=false){
  if(oauth){
    liveSources=result.filter(c=>regularPlaylist(c.id))
    guideRetryAt=0;fullSyncAt=sec();saveLive()
-   if(pinLater&&(sec()>=nextDiscovery||!liveChecked&&!quotaUntil))discoverLive(result)
+   if(guideReady&&(sec()>=nextDiscovery||!liveChecked&&!quotaUntil))discoverLive(result)
  }
  status.textContent=result.filter(available).length+' channels with regular videos · '+result.length+' subscriptions.'
  $('accountButton').title=status.textContent
@@ -3608,7 +3516,6 @@ async function sync(refresh,oauth=false){
  finally{busy=false;buttons()}
 }
 $('sync').onclick=()=>sync(false);$('refresh').onclick=()=>sync(true)
-function theLaterVideos(list){return list.filter(v=>Array.isArray(v)&&v[2]>180)}
 const sizeChoices=['auto','compact','large','extra']
 function showSize(choice){
  for(const key of sizeChoices)$('size-'+key).setAttribute?.('aria-pressed',String(key===choice))
@@ -3617,7 +3524,7 @@ for(const key of sizeChoices)$('size-'+key).onclick=()=>{
  showSize(key)
  window.webkit.messageHandlers.lineup.postMessage('size:'+key)
 }
-function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations='',catalog={},version=''){
+function boot(list,prefs={},cache=null,resumeID='',size='auto',stations='',catalog={},version=''){
  $('appVersion').textContent=version?'Version '+version:''
  ipCatalog=catalog
  loadAdult(prefs)
@@ -3641,8 +3548,7 @@ function boot(list,prefs={},later=[],cache=null,resumeID='',size='auto',stations
  lastChannel=resumeID
  pendingIPResume=ipSelected.length&&resumeID.startsWith('iptv:')?resumeID:''
  liveCache=cache
- pinLater=true
- laterChannel.videos=theLaterVideos(later)
+ guideReady=true
 
  category=allCategory
  hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID);connect("startup")

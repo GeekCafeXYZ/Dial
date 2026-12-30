@@ -1,4 +1,4 @@
-Dial 1.0.22 • Apple silicon Mac
+Dial 1.0.23 • Apple silicon Mac
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 
@@ -76,13 +76,8 @@ Dial starts on All Channels. In the guide, L and R cycle through populated categ
 
 Category filters apply to whole channels. The schedule stays the same across categories. Dial groups channels by the most common YouTube video category among recent regular uploads. A secondary category appears if at least 30% of the videos and at least two uploads match. Before the first updated sync, Dial estimates categories from channel names and titles. Hidden channels and channels without regular videos do not appear.
 
-WATCH LATER · CHANNEL 01
-Choose Settings → Manage Watch Later or select empty channel 01. YouTube does not provide the contents of Watch Later through its Data API. Use Open Watch Later on YouTube to see the current list in your browser. To schedule a local copy, sign into Dial and paste the individual video links in order or choose the Watch Later playlist CSV from your YouTube export. A playlist address alone does not provide video IDs. Import again to replace the copy. Signing out of Dial clears it.
-
-Dial checks video IDs with YouTube and schedules eligible videos in the supplied order, looping like a TV station. Repeated IDs, unavailable videos, non-embeddable items, and videos of three minutes or less are skipped. Channel 01 appears under All Channels. Regular channel numbering starts at 100. Guide sync does not change the imported list. The two-press preview and fullscreen controls work on populated Channel 01.
-
 LIVE STREAMS · CHANNELS 14–99
-While signed in, Dial checks subscribed creators for current broadcasts. Only streams YouTube reports as live and embeddable appear. Watch Later stays at 01. The regular schedule starts at 100 and remains separate. Empty slots are skipped. Up to 86 creators can appear, with one stream per creator. Each keeps its assigned slot during that broadcast for the session.
+While signed in, Dial checks subscribed creators for current broadcasts. Only streams YouTube reports as live and embeddable appear. The regular schedule starts at 100 and remains separate. Empty slots are skipped. Up to 86 creators can appear, with one stream per creator. Each keeps its assigned slot during that broadcast for the session.
 
 Use Live now in the category strip for live broadcasts only. Press A to preview, then A again for video only. Go live reloads the broadcast at its live edge. Restart is disabled for broadcasts. When a broadcast ends, Dial removes it and returns viewers to the guide. Hiding or unsubscribing affects the creator's live and regular listings.
 
@@ -111,7 +106,7 @@ Select YouTube at the top right next to Settings to open YouTube’s television 
 
 0.9.14 • YouTube on TV uses the Tizen 10.0 browser profile. Playback still uses macOS WebKit. The YouTube sign-in store is unchanged.
 
-0.9.15 • Tune to a subscription or Watch Later to save it on this Mac. Dial starts at the current guide time. Xbox and live streams leave that choice intact. Switching apps keeps connected Xbox media active while Dial stays open. Sleep and disconnection can interrupt playback.
+0.9.15 • Tune to a subscription to save it on this Mac. Dial starts at the current guide time. Xbox and live streams leave that choice intact. Switching apps keeps connected Xbox media active while Dial stays open. Sleep and disconnection can interrupt playback.
 
 0.9.16 • Orange channels fit the YouTube watch player to the guide preview and expanded view, retaining player controls and the original video aspect ratio.
 
@@ -154,7 +149,7 @@ Open Settings → Dial Channels to turn individual channels on or off. Hide chan
 13  Dial Docs      Education
 
 Dial Recents · CHANNEL 03
-Watch a continuous loop of the past seven days of videos in your subscription guide, ordered newest first. Hidden creators, live streams and Watch Later are excluded. Older saved guides need YouTube access to fill in missing release dates.
+Watch a continuous loop of the past seven days of videos in your subscription guide, ordered newest first. Hidden creators and live streams are excluded. Older saved guides need YouTube access to fill in missing release dates.
 
 Dial News · CHANNEL 04
 Recent videos from visible subscriptions in YouTube’s News & Politics category or tagged “news” appear here and under News. The schedule loops through the last seven days of uploads in descending publication order. Older guides acquire explicit tags on the next sync.
