@@ -2,15 +2,21 @@
 
 A full-screen TV guide for Apple silicon Macs running macOS 14 or later. Tune into scheduled YouTube videos, jump to the current point in a show, restart a video, or browse live channels with a controller. Dial also supports Twitch, Xbox Remote Play and optional Stingray stations.
 
-<img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 52 35 AM" src="https://github.com/user-attachments/assets/1c2a06b0-3a2f-47c6-8ff5-1c848dab4bf2" />
+## Features
+<img width="1512" height="982" alt="Screenshot 2026-12-29 at 11 03 17 PM" src="https://github.com/user-attachments/assets/903b25b1-e30f-407d-8833-403f756abfc4" />
 
-> Turn your YouTube Subs into live TV Channels
-<img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 54 50 AM" src="https://github.com/user-attachments/assets/36091186-43ff-4299-b1d5-970a4eca8d69" />
+>Twitch TV Live Streams in your TV Guide.
+<img width="1512" height="982" alt="Screenshot 2026-12-29 at 11 06 43 PM" src="https://github.com/user-attachments/assets/9adf91f6-e0e8-4fa9-a0fc-19b1741cb194" />
 
-> Youtube and Twitch livestreams show up as channels you can tune into
-<img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 58 09 AM" src="https://github.com/user-attachments/assets/2493a6b9-3cdd-4b06-955b-892419927ef5" />
-<img width="1512" height="982" alt="Screenshot 2026-12-29 at 4 59 07 AM" src="https://github.com/user-attachments/assets/a442e680-ffa1-432d-a026-57967b9e2a2c" />
+>YouTube and Twitch live streams appear as channels in your guide. 
+<img width="1512" height="982" alt="Screenshot 2026-12-29 at 11 13 53 PM" src="https://github.com/user-attachments/assets/3aec2a4a-cf88-453c-94f8-f8f0bc9455a4" />
 
+>Dial brings you the latest and newest videos from your subs on youtube, creating category based channels from your favorite creators.
+
+### Other Features
+- Full gamepad support
+- IPTV-ORG channels
+- Adult Content Feeds for that authentic TV experience 😕
 
 
 ## Install
