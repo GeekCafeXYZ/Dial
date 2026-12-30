@@ -7,31 +7,16 @@
   const media = () => document.querySelector('#player .mgp_videoWrapper video') ||
     document.querySelector('#player video')
   const style = document.createElement('style')
+  // The pause grid also appears while the player has no metadata. Scope
+  // these rules to the embed's toolbar and suggestions throughout its life.
   style.textContent = `
-    #player :is(.mgp_controls,.mgp_play,.mgp_topBar,.mgp_qualitiesMenu,
-                .mgp_controlBar,.mgp_controlsBar,.mhp1138_controlBar) {
-      visibility:hidden!important;opacity:0!important;pointer-events:none!important
+    #player > :is(.mgp_bottom-controls,.mgp_gridMenu,.mgp_topBar,.mgp_tooltip,
+        .mgp_controls,.mgp_play,.mgp_controlBar,.mgp_relatedVideos) {
+      opacity:0!important;pointer-events:none!important
     }
     #player video::-webkit-media-controls {display:none!important}
-    /* The pause grid and seek bar are separate layers with changing class names.
-       Keep only the branch carrying the scheduled video, including on pause. */
-    #player[data-dial-feature] :is(.mgp_related,.mgp_relatedVideos,.mgp_grid),
-    #player[data-dial-feature] > :not(video, :has(video)),
-    #player[data-dial-feature] :has(video) > :not(video, :has(video)) {
-      opacity:0!important;visibility:hidden!important;pointer-events:none!important
-    }
-    #player[data-dial-feature] video {
-      opacity:1!important;visibility:visible!important;filter:none!important
-    }
   `
   document.head.appendChild(style)
-  function syncLayers(video) {
-    const root = video?.closest?.('#player')
-    if (!root) return
-    const feature = !video.error && !video.ended && video.readyState >= 2 &&
-      Number.isFinite(video.duration) && length > 0 && Math.abs(video.duration - length) <= 5
-    root.toggleAttribute('data-dial-feature', feature)
-  }
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
   let lastPosition = -1, lastProgress = performance.now(), retries = 0
   let recovery = null, featureStarted = false, lastFrame = -1, lastFrameTime = 0
@@ -61,8 +46,6 @@
   }
   function prepare() {
     const video = media()
-    syncLayers(video)
-    if (video?.controls) video.controls = false
     if (video && !video.paused && video.readyState >= 2) {
       started = true
       if (!positioned && offset > 0 && length > 0 && Number.isFinite(video.duration) &&
@@ -89,13 +72,13 @@
     const video = media()
     const feature = video && length > 0 && Math.abs(video.duration - length) <= 5
     if (feature && !video.error && !video.ended && video.readyState >= 2) featureStarted = true
-    // WebKit can lose the media source entirely (NETWORK_EMPTY, NaN duration).
+    // WebKit can remain in NETWORK_LOADING even after losing the source.
     // Keep the last good timestamp while the player has no metadata.
-    const empty = !video || (video.readyState === 0 && video.networkState === 0 && !Number.isFinite(video.duration))
+    const empty = !video || (video.readyState === 0 && !Number.isFinite(video.duration))
     if (empty && featureStarted && lastPosition >= 0 && lastPosition < length - 1 &&
         !manualPause && !video?.ended && !document.hidden) {
       emptySince ??= now
-      if (now - emptySince >= 2000) recovery = {position:lastPosition, reason:'empty'}
+      if (now - emptySince >= 1000) recovery = {position:lastPosition, reason:'empty'}
       return
     }
     emptySince = null
@@ -158,14 +141,8 @@
   setInterval(monitor, 500)
   for (const name of ['loadedmetadata','canplay','playing','durationchange'])
     document.addEventListener(name, prepare, true)
-  for (const name of ['pause','seeked'])
-    document.addEventListener(name, () => syncLayers(media()), true)
-  for (const name of ['error','emptied','ended'])
-    document.addEventListener(name, event => {
-      if (event.target === media()) {
-        if (name === 'ended') { featureStarted = false; recovery = null }
-        event.target.closest('#player')?.removeAttribute('data-dial-feature')
-      }
-    }, true)
+  document.addEventListener('ended', event => {
+    if (event.target === media()) { featureStarted = false; recovery = null }
+  }, true)
   prepare()
 })

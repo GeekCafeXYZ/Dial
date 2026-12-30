@@ -272,11 +272,15 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                    let state=(try? result.get()) as? [String:Any],
                    let position=state["position"] as? Double,position.isFinite,position>=0,position<Double(length),
                    let reason=state["reason"] as? String,["empty","error","seek","buffer","clock","pause","frames"].contains(reason) {
-                    // Give an independent later stall its own retries only after real progress.
+                    // A later stall gets a new budget only after real progress.
                     if let lastReload,position >= lastReload+20 {next=2}
-                    if next==0 {
-                        host.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
-                            arguments:["message":"Playback stalled ("+reason+"). Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
+                    if next <= 0 {
+                        if next == 0 {
+                            host.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
+                                arguments:["message":"Playback stalled ("+reason+"). Press Play / Pause to retry."],in:nil,in:.page,completionHandler:nil)
+                        }
+                        // Keep monitoring after a manual retry without repeating the notice.
+                        self.checkPlayback(page,host:host,source:source,length:length,remaining:-1,lastReload:previous)
                         return
                     }
                     next-=1
@@ -285,7 +289,7 @@ class Host:NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScr
                     let controller=page.configuration.userContentController
                     controller.removeAllUserScripts()
                     controller.addUserScript(WKUserScript(source:source+"(\(resume),\(length))",injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.page))
-                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    request.cachePolicy = .useProtocolCachePolicy
                     page.load(request)
                 }
                 self.checkPlayback(page,host:host,source:source,length:length,remaining:next,lastReload:previous)

@@ -26,15 +26,14 @@ function fixture(pathname='/embed/test') {
 async function test(){
   assert.equal(fixture('/verify').css,undefined)
   const f=fixture()
-  for(const name of ['mgp_controls','mgp_topBar','mgp_play','mgp_qualitiesMenu'])
-    assert.ok(f.css.includes('.'+name))
+  assert.ok(f.css.includes('#player > :is('))
+  assert.ok(!f.css.includes('data-dial-feature'))
+  for (const layer of ['.mgp_bottom-controls','.mgp_gridMenu','.mgp_topBar'])
+    assert.ok(f.css.includes(layer))
+  assert.ok(!f.css.includes('visibility:hidden'))
   f.tick()
   let calls=0
   const video={controls:true,paused:true,readyState:0,currentTime:0,duration:NaN}
-  let isolated=false
-  const root={toggleAttribute(name,value){assert.equal(name,'data-dial-feature');isolated=value},
-    removeAttribute(){isolated=false}}
-  video.closest=()=>root
   f.video=video
   f.window.MGP={players:{player:{
     play(){
@@ -47,14 +46,13 @@ async function test(){
   }}}
   f.tick()
   assert.equal(calls,1)
-  assert.equal(video.controls,false)
+  assert.equal(video.controls,true)
   for(let i=0;i<5;i++)f.tick()
   assert.equal(calls,2)
   video.readyState=3
   video.duration=30
   f.events.playing()
   assert.equal(video.currentTime,0)
-  assert.equal(isolated,false)
   video.duration=600
   f.events.durationchange()
   assert.equal(video.currentTime,45)
@@ -63,8 +61,6 @@ async function test(){
   assert.equal(video.currentTime,55)
   await f.window.dialTogglePlayback()
   for(let i=0;i<300;i++)f.tick()
-  f.events.pause()
-  assert.equal(isolated,true)
   assert.equal(video.paused,true)
   await f.window.dialTogglePlayback()
   assert.equal(video.paused,false)
@@ -82,8 +78,7 @@ async function test(){
   video.paused=true
   for(let i=0;i<160;i++)f.tick()
   assert.equal(calls,5)
-  f.events.error({target:video})
-  assert.equal(isolated,false)
+  f.events.ended({target:video})
   // Reproduce a 36-second freeze, including a player that ignores play().
   for (const reason of ['buffer','seek','error','clock','frames','pause']) {
     const check=fixture()
@@ -109,20 +104,20 @@ async function test(){
     assert.equal(recovery?.reason,reason)
     assert.ok(recovery.position>=81&&recovery.position<92)
   }
-  for (const mode of ['empty','removed','temporary','manual']) {
+  for (const mode of ['empty','loading','removed','temporary','manual']) {
     const check=fixture()
     const clip=check.video={paused:false,readyState:4,currentTime:0,duration:600,pause(){this.paused=true}}
     check.events.playing()
     clip.currentTime=81
     check.tick()
     if (mode==='manual') await check.window.dialTogglePlayback()
-    Object.assign(clip,{paused:true,readyState:0,networkState:0,duration:NaN,currentTime:0})
+    Object.assign(clip,{paused:true,readyState:0,networkState:mode==='loading'?2:0,duration:NaN,currentTime:0})
     if (mode==='removed')check.video=null
     check.tick()
     assert.equal(check.window.dialRecovery(),null)
     if (mode==='temporary')Object.assign(clip,{paused:false,readyState:4,duration:600,currentTime:82})
     for(let i=0;i<6;i++)check.tick()
-    if (mode==='empty'||mode==='removed') {
+    if (mode==='empty'||mode==='loading'||mode==='removed') {
       assert.equal(check.window.dialRecovery().reason,'empty')
       assert.equal(check.window.dialRecovery().position,81)
     } else assert.equal(check.window.dialRecovery(),null)
