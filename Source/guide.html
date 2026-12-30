@@ -163,6 +163,7 @@ header button,header #filter{height:38px}
 }
 .station{background:linear-gradient(120deg,#d2edff21,#deecff0e)}
 .stationLabel{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;flex:1;text-align:left}
+.station.mix .stationLabel .clip{white-space:normal;line-height:1.12}
 .stationLabel small{line-height:1.2;font-variant-numeric:tabular-nums}
 /* Paint selection above the clipped artwork, including filtered IPTV logos. */
 .station{isolation:isolate}
@@ -543,7 +544,8 @@ const newsChannel={id:'dial-news',name:'Dial News',videos:[]}
 const dialChannels=[newChannel,newsChannel,...[
  ['blogs','Blogs','People & Blogs'],['gaming','Gaming','Gaming'],['film','Film','Film & TV'],
  ['auto','Auto','Autos'],['tech','Tech','Technology'],['hs','H&S','How-to & Style'],
- ['music','Music','Music'],['sports','Sports','Sports'],['docs','Docs','Education']
+ ['music','Music','Music'],['sports','Sports','Sports'],['docs','Docs','Education'],
+ ['entertainment','Entertainment','Entertainment'],['travel','Travel','Travel'],['pets','Pets','Pets & Animals']
 ].map(([id,name,genre])=>({id:'dial-'+id,name:'Dial '+name,genre,videos:[]}))]
 newsChannel.genre='News'
 dialChannels.forEach((c,i)=>c.number=i+3)
@@ -551,9 +553,25 @@ const firstLive=3+dialChannels.length
 const dialSet=new Set(dialChannels)
 let dialOff=new Set()
 function isMix(c){return dialSet.has(c)}
+// Vector artwork keeps the new logos sharp in both the guide and Settings.
+function mixIcon(from,to,shape){
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#02052e">'+
+   '<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="'+from+'"/><stop offset="1" stop-color="'+to+'"/></linearGradient></defs>'+
+   '<rect width="100" height="100" fill="url(#g)"/>'+shape+'</svg>'
+ return 'url("data:image/svg+xml,'+encodeURIComponent(svg).replaceAll('(','%28').replaceAll(')','%29')+'")'
+}
+const mixIcons={
+ 'dial-entertainment':mixIcon('#ffbd44','#ff438a',
+   '<path fill-rule="evenodd" transform="rotate(-16 50 50)" d="M13 24H87Q91 24 91 28V41A9 9 0 0 0 91 59V72Q91 76 87 76H13Q9 76 9 72V59A9 9 0 0 0 9 41V28Q9 24 13 24Z M50 31L56 43L69 45L59 54L62 68L50 61L38 68L41 54L31 45L44 43Z"/>'),
+ 'dial-travel':mixIcon('#39f8d9','#468cff',
+   '<path transform="rotate(42 50 50)" d="M50 6Q57 6 57 24V37L90 57V65L57 55L55 77L67 86V92L50 88L33 92V86L45 77L43 55L10 65V57L43 37V24Q43 6 50 6Z"/>'),
+ 'dial-pets':mixIcon('#f6ff65','#36eba2',
+   '<ellipse cx="19" cy="43" rx="9" ry="13" transform="rotate(-23 19 43)"/><ellipse cx="39" cy="27" rx="9" ry="14"/><ellipse cx="61" cy="27" rx="9" ry="14"/><ellipse cx="81" cy="43" rx="9" ry="13" transform="rotate(23 81 43)"/><path d="M50 45C36 45 19 65 19 76C19 96 39 82 50 82C61 82 81 96 81 76C81 65 64 45 50 45Z"/>')
+}
 function dialLogo(a,c){
  a.textContent=''
  if(c===newChannel||c===newsChannel){a.classList.add(c===newsChannel?'dialNewsLogo':'dialNewLogo');return}
+ if(mixIcons[c.id]){a.style.backgroundImage=mixIcons[c.id];return}
  const n=c.number-5
  a.classList.add('dialLogo')
  a.style.backgroundPosition=(n%3)*50+'% '+Math.floor(n/3)*50+'%'
@@ -1843,7 +1861,7 @@ function liveLabel(){
  const total=channels.filter(c=>c.stream&&!c.music&&!c.iptv&&visible(c)).length
  button.disabled=scanning||checking
  button.textContent=scanning?'Checking '+(progress||'live…'):checking?'Checking live…':limitedSearch&&!liveFailure?(total?'● '+total+' live':'Check live'):liveFailure?(total?total+' saved · Retry live':'Retry live'):total?'● '+total+' live':liveChecked?'0 live · Recheck':'Check live'
- button.title=liveFailure?liveFailure+' · Click to retry':(!signed&&(!twConnected||!twitchEnabled)?'Sign in to check your subscriptions':('Refresh live channels 14–99'+(liveChecked?' · Last checked '+fmt(liveChecked):'')))
+ button.title=liveFailure?liveFailure+' · Click to retry':(!signed&&(!twConnected||!twitchEnabled)?'Sign in to check your subscriptions':('Refresh live channels '+firstLive+'–99'+(liveChecked?' · Last checked '+fmt(liveChecked):'')))
 
 }
 function liveEntry(v,source){
@@ -3033,6 +3051,7 @@ function guide(){
  return
  }
  if(isMix(c)){
+ b.classList.add('mix')
  dialLogo(a,c)
  b.title=c.name+' · '+(c.genre||'All categories')+' · Last seven days from your subscriptions'
  if(!c.videos.length){

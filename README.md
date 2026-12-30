@@ -27,7 +27,7 @@ Try the sample guide or follow [account setup and controls](README.txt). Each us
 
 ## Dial Channels
 
-Channels 3–13 loop videos uploaded in the past seven days by your visible YouTube subscriptions. **Settings → Dial Channels** lets you turn each one on or off. All eleven are on by default. Live streams start at 14 and regular subscriptions start at 100, even if you turn off some Dial channels.
+Channels 3–16 loop videos uploaded in the past seven days by your visible YouTube subscriptions. **Settings → Dial Channels** lets you turn each one on or off. All fourteen are on by default. Live streams start at 17 and regular subscriptions start at 100, even if you turn off some Dial channels.
 
 | Channel | Name | Videos |
 | --- | --- | --- |
@@ -42,6 +42,9 @@ Channels 3–13 loop videos uploaded in the past seven days by your visible YouT
 | 11 | Dial Music | Music |
 | 12 | Dial Sports | Sports |
 | 13 | Dial Docs | Education |
+| 14 | Dial Entertainment | Entertainment |
+| 15 | Dial Travel | Travel |
+| 16 | Dial Pets | Pets & Animals |
 
 ## Channel shortcuts
 
