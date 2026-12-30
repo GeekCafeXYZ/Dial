@@ -1,27 +1,61 @@
 (function startPlayer(offset, length) {
-  if (!location.pathname.startsWith('/embed/')) return
+  if (location.pathname !== '/view_video.php') return
 
-  // This script runs in the embed's page world, without a native message bridge.
-  // The basic player can defer creating a media source until its play() is called.
+  // Keep the site's player and stream management intact. Size it to the
+  // WKWebView so only Dial controls the transition to app fullscreen.
   const player = () => window.MGP?.players?.player
-  const media = () => document.querySelector('#player .mgp_videoWrapper video') ||
-    document.querySelector('#player video')
+  const root = () => document.querySelector('#playerContainer #player, #player') ||
+    document.querySelector('#playerContainer .mgp_player, #playerContainer')
+  const media = () => root()?.querySelector('.mgp_videoWrapper video') || root()?.querySelector('video')
+  const needsAccess = window.dialNeedsAccess = () => Array.from(document.querySelectorAll(
+    'dialog[open], [aria-modal="true"], #age-verification-wrapper, #ageVerification, .age-verification-modal'
+  )).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
   const style = document.createElement('style')
-  // The pause grid also appears while the player has no metadata. Scope
-  // these rules to the embed's toolbar and suggestions throughout its life.
   style.textContent = `
-    #player > :is(.mgp_bottom-controls,.mgp_gridMenu,.mgp_topBar,.mgp_tooltip,
-        .mgp_controls,.mgp_play,.mgp_controlBar,.mgp_relatedVideos) {
-      opacity:0!important;pointer-events:none!important
+    html:has([data-dial-player]), body:has([data-dial-player]) {
+      margin:0!important;overflow:hidden!important;background:black!important
     }
-    #player video::-webkit-media-controls {display:none!important}
+    body :has([data-dial-player]) {
+      transform:none!important;contain:none!important;filter:none!important;
+      perspective:none!important;will-change:auto!important;overflow:visible!important;
+      clip-path:none!important;isolation:auto!important;z-index:auto!important
+    }
+    body [data-dial-player] {
+      position:fixed!important;inset:0!important;z-index:2147483646!important;
+      width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
+      margin:0!important;padding:0!important;background:black!important;overflow:hidden!important
+    }
+    [data-dial-player] :is(.mgp_videoWrapper,video) {
+      position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+      max-width:none!important;max-height:none!important;object-fit:contain!important
+    }
+    [data-dial-player] :is(.mgp_bottom-controls,.mgp_gridMenu,.mgp_topBar,.mgp_tooltip,
+        .mgp_controls,.mgp_play,.mgp_controlBar,.mgp_relatedVideos,.mgp_bigPlay,
+        .mgp_contextMenu,.mgp_endScreen,.mgp_nextVideo,.mgp_seekPreview) {
+      display:none!important;pointer-events:none!important
+    }
+    [data-dial-player] video::-webkit-media-controls {display:none!important}
   `
   document.head.appendChild(style)
+  let surface = null
+  function fitPlayer(blocked = needsAccess()) {
+    const next = blocked ? null : root()
+    if (surface !== next) {
+      surface?.removeAttribute('data-dial-player')
+      surface = next
+      surface?.setAttribute('data-dial-player','')
+      if (surface) window.dispatchEvent(new Event('resize'))
+    }
+    if (!surface) return
+    const video = media()
+    if (video?.controls) video.controls = false
+    return video
+  }
   let manualPause = false, started = false, positioned = false, lastAttempt = -Infinity
   let lastPosition = -1, lastProgress = performance.now(), retries = 0
-  let recovery = null, featureStarted = false, lastFrame = -1, lastFrameTime = 0
-  let emptySince = null
-  window.dialRecovery = () => manualPause ? null : recovery
+  let recovery = null, lastFrame = -1, lastFrameTime = 0
+  let emptySince = null, lastVideo = null, completed = false
+  window.dialRecovery = () => manualPause || needsAccess() ? null : recovery
   function play() {
     const api = player(), video = media()
     if (typeof api?.play === 'function') return api.play()
@@ -30,6 +64,7 @@
   }
   window.dialTogglePlayback = async () => {
     const api = player(), video = media()
+    if (needsAccess()) return true
     if (recovery) return false
     if (video && !video.paused && !video.ended) {
       recovery = null
@@ -38,45 +73,80 @@
       else video.pause()
     } else {
       manualPause = false
+      completed = false
       lastProgress = performance.now()
       retries = 0
       await play()
     }
     return true
   }
+  const matches = video => !!video && length > 0 && Math.abs(video.duration - length) <= 5
+  let startup = performance.now()
   function prepare() {
-    const video = media()
+    const video = fitPlayer()
+    if (!surface || manualPause || completed || video?.ended) return
     if (video && !video.paused && video.readyState >= 2) {
-      started = true
-      if (!positioned && offset > 0 && length > 0 && Number.isFinite(video.duration) &&
-          Math.abs(video.duration - length) <= 5) {
-        video.currentTime = Math.min(offset, Math.max(0, video.duration - 1))
+      if (!matches(video)) return
+      if (!positioned) {
+        const target = lastPosition >= 0 ? lastPosition : offset
+        if (target > 0) {
+          try { video.currentTime = Math.min(target, Math.max(0, video.duration - 1)) }
+          catch { return }
+        }
         positioned = true
+      }
+      started = true
+      recovery = null
+      if (!lastVideo) {
+        lastVideo = video
+        lastPosition = video.currentTime
+        lastProgress = performance.now()
       }
       return
     }
-    if (manualPause || started || (video && !video.paused)) return
+    if (started || (video && !video.paused)) return
     const now = performance.now()
     if (now - lastAttempt < 2500) return
     if (!player()?.play && !video?.currentSrc && !video?.src && !video?.srcObject) return
     lastAttempt = now
     try { Promise.resolve(play()).catch(()=>{}) } catch {}
   }
-  const startup = performance.now()
   function monitor() {
     const now = performance.now()
-    if (!started) {
-      if (now - startup < 60000) prepare()
+    const blocked = needsAccess()
+    const video = fitPlayer(blocked)
+    if (blocked || document.hidden || manualPause || completed) {
+      startup = lastProgress = lastFrameTime = now
+      recovery = null
       return
     }
-    const video = media()
-    const feature = video && length > 0 && Math.abs(video.duration - length) <= 5
-    if (feature && !video.error && !video.ended && video.readyState >= 2) featureStarted = true
+    if (!started) {
+      prepare()
+      if (!started && surface && now - startup >= 30000 &&
+          (!video || video.error || video.readyState < 2 || (matches(video) && video.paused))) {
+        recovery = {position:Math.max(0,Math.min(offset,length-1)), reason:'startup'}
+      }
+      if (!started) return
+    }
+    const feature = matches(video)
+    if (feature && !video.error && !video.ended && video.readyState >= 1 &&
+        (video !== lastVideo || !positioned)) {
+      // A replacement element often starts at zero. Never let that overwrite
+      // the last good time before the replacement has been repositioned.
+      if (lastPosition > 0) {
+        try { video.currentTime = Math.min(lastPosition,video.duration-1) }
+        catch { recovery = {position:lastPosition,reason:'seek'}; return }
+      }
+      lastVideo = video
+      positioned = true
+      lastFrame = -1
+    }
     // WebKit can remain in NETWORK_LOADING even after losing the source.
     // Keep the last good timestamp while the player has no metadata.
     const empty = !video || (video.readyState === 0 && !Number.isFinite(video.duration))
-    if (empty && featureStarted && lastPosition >= 0 && lastPosition < length - 1 &&
+    if (empty && lastPosition >= 0 && lastPosition < length - 1 &&
         !manualPause && !video?.ended && !document.hidden) {
+      positioned = false
       emptySince ??= now
       if (now - emptySince >= 1000) recovery = {position:lastPosition, reason:'empty'}
       return
@@ -85,7 +155,7 @@
     if (recovery?.reason === 'empty') recovery = null
     // Never restart a completed programme, a manual pause or an unrelated clip.
     if (!video || manualPause || video.ended || document.hidden ||
-        (!feature && !(featureStarted && video.error))) {
+        (!feature && !video.error)) {
       recovery = null
       lastProgress = lastFrameTime = now
       retries = 0
@@ -141,8 +211,11 @@
   setInterval(monitor, 500)
   for (const name of ['loadedmetadata','canplay','playing','durationchange'])
     document.addEventListener(name, prepare, true)
+  document.addEventListener('emptied', event => {
+    if (event.target === lastVideo) positioned = false
+  }, true)
   document.addEventListener('ended', event => {
-    if (event.target === media()) { featureStarted = false; recovery = null }
+    if (event.target === media() && matches(event.target)) { completed = true; recovery = null }
   }, true)
   prepare()
 })

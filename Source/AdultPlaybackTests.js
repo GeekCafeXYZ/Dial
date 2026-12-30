@@ -4,21 +4,23 @@ const fs = require('node:fs')
 const source = fs.readFileSync(__dirname + '/AdultPlayback.js','utf8')
 const host = fs.readFileSync(__dirname + '/main.swift','utf8')
 assert.match(host,/adultPlayer \? \.page : \.defaultClient/)
-assert.match(host,/embed\/".*autoplay=1/)
+assert.ok(host.includes("/view_video.php?viewkey="))
 
-function fixture(pathname='/embed/test') {
+function fixture(pathname='/view_video.php') {
   const events = {}
-  const state = {time:0,video:null,window:{}}
+  const state = {time:0,video:null,window:{dispatchEvent(){}},gated:false}
   const context = {
-    location:{pathname},window:state.window,performance:{now:()=>state.time},
+    Event:class {},getComputedStyle:()=>({visibility:'visible'}),location:{pathname},window:state.window,performance:{now:()=>state.time},
     setInterval(fn){state.tick=()=>{state.time+=500;fn()}},
     document:{
       createElement(){return {}},
       head:{appendChild(style){state.css=style.textContent}},
       addEventListener(name,fn){events[name]=fn},
-      querySelector(selector){assert.match(selector,/^#player /);return state.video}
+      querySelectorAll(){return state.gated?[{getClientRects:()=>[1]}]:[]},
+      querySelector(){return state.root}
     }
   }
+  state.root={querySelector(){return state.video},setAttribute(){state.full=true},removeAttribute(){state.full=false}}
   vm.runInNewContext(source+'(45,600)',context)
   state.events=events
   return state
@@ -26,7 +28,7 @@ function fixture(pathname='/embed/test') {
 async function test(){
   assert.equal(fixture('/verify').css,undefined)
   const f=fixture()
-  assert.ok(f.css.includes('#player > :is('))
+  assert.ok(f.css.includes('[data-dial-player] :is(')&&f.full&&f.css.includes('position:fixed'))
   assert.ok(!f.css.includes('data-dial-feature'))
   for (const layer of ['.mgp_bottom-controls','.mgp_gridMenu','.mgp_topBar'])
     assert.ok(f.css.includes(layer))
@@ -46,7 +48,7 @@ async function test(){
   }}}
   f.tick()
   assert.equal(calls,1)
-  assert.equal(video.controls,true)
+  assert.equal(video.controls,false)
   for(let i=0;i<5;i++)f.tick()
   assert.equal(calls,2)
   video.readyState=3
@@ -134,6 +136,34 @@ async function test(){
   assert.equal(gap.window.dialRecovery(),null)
   assert.equal(f.window.dialRecovery(),null)
   console.log('PASS 36-second buffer starvation, stuck seek, decoder error, stopped clock, frozen frames, blocked resume and short buffer gap')
+  const watch=fixture()
+  const current=watch.video={duration:600,currentTime:0,paused:false,readyState:4,controls:true}
+  watch.events.playing()
+  for(let i=0;i<480;i++){current.currentTime+=0.5;watch.tick()}
+  const replacement=watch.video={duration:600,currentTime:0,paused:false,readyState:3,controls:true}
+  watch.events.playing()
+  watch.tick()
+  assert.equal(replacement.currentTime,285)
+  assert.equal(replacement.controls,false)
+  watch.events.emptied({target:replacement})
+  replacement.currentTime=0
+  watch.events.canplay()
+  assert.equal(replacement.currentTime,285)
+  watch.gated=true
+  for(let i=0;i<150;i++)watch.tick()
+  assert.equal(watch.full,false)
+  assert.equal(watch.window.dialRecovery(),null)
+  watch.gated=false
+  watch.tick()
+  assert.equal(watch.full,true)
+  const startup=fixture()
+  for(let i=0;i<61;i++)startup.tick()
+  assert.equal(startup.window.dialRecovery()?.reason,'startup')
+  startup.video={duration:600,readyState:4,paused:false,currentTime:0}
+  startup.events.playing()
+  startup.tick()
+  assert.equal(startup.window.dialRecovery(),null)
+  console.log('PASS watch page sizing, replacement after four minutes, delayed startup and modal isolation')
   const native=fixture()
   native.video={paused:true,src:'blob:test',play(){this.paused=false}}
   native.tick()

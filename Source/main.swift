@@ -238,7 +238,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
           const twitchFeed=\(twitch ? "true" : "false")
           const initialized=new WeakSet()
           function report(){
-            const v=document.querySelector('#movie_player video.html5-main-video,#player video') || document.querySelector('video')
+            const v=document.querySelector('[data-dial-player] .mgp_videoWrapper video') || document.querySelector('#movie_player video.html5-main-video,#player video,#playerContainer video') || document.querySelector('video')
             if(!v)return
             if(twitchFeed&&!initialized.has(v)&&!v.ended&&!v.error){
               v.volume=1
@@ -301,7 +301,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     }
     """
 
-    // Poll only the current embed. No page URLs, titles or watch history are logged.
+    // Poll only the current player. No page URLs, titles or watch history are logged.
     private func checkPlayback(_ page:WKWebView,host:WKWebView,source:String,length:Int,remaining:Int,lastReload:Double?=nil){
         DispatchQueue.main.asyncAfter(deadline:.now()+2){ [weak self,weak page,weak host] in
             guard let self,let page,let host,self.watchPage===page,self.adultPlayer else{return}
@@ -312,7 +312,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                 if !page.isHidden,!page.isLoading,page.url?.path==request.url?.path,
                    let state=(try? result.get()) as? [String:Any],
                    let position=state["position"] as? Double,position.isFinite,position>=0,position<Double(length),
-                   let reason=state["reason"] as? String,["empty","error","seek","buffer","clock","pause","frames"].contains(reason) {
+                   let reason=state["reason"] as? String,["startup","empty","error","seek","buffer","clock","pause","frames"].contains(reason) {
                     // A later stall gets a new budget only after real progress.
                     if let lastReload,position >= lastReload+20 {next=2}
                     if next <= 0 {
@@ -332,7 +332,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                     controller.removeScriptMessageHandler(forName:"mediaState",contentWorld:.defaultClient)
                     self.observePlayback(page.configuration,twitch:false)
                     controller.addUserScript(WKUserScript(source:source+"(\(resume),\(length))",injectionTime:.atDocumentEnd,forMainFrameOnly:true,in:.page))
-                    request.cachePolicy = .useProtocolCachePolicy
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
                     page.load(request)
                 }
                 self.checkPlayback(page,host:host,source:source,length:length,remaining:next,lastReload:previous)
@@ -373,7 +373,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         var destination:URL?
         let adult=data["adultKey"] as? String
         if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
-            destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
+            destination=URL(string:"https://www.pornhub.com/view_video.php?viewkey="+key)
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
            let seconds=data["seconds"] as? Int,seconds>=0 {
@@ -421,9 +421,9 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                 DispatchQueue.main.asyncAfter(deadline:.now()+12){ [weak self,weak host,weak page] in
                     guard let self,let page,self.watchPage===page else{return}
                     page.callAsyncJavaScript("""
-                        const v=document.querySelector('#player .mgp_videoWrapper video, #player video')
+                        if(location.pathname!=='/view_video.php'||window.dialNeedsAccess?.())return 'access'
+                        const v=document.querySelector('[data-dial-player] video')
                         if(v && (v.currentTime>0 || (!v.paused && v.readyState>=2)))return 'playing'
-                        if(!location.pathname.startsWith('/embed/'))return 'access'
                         if(typeof window.dialTogglePlayback!=='function')return 'script'
                         if(!v)return 'player'
                         if(v.error)return 'media'
@@ -433,13 +433,12 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
                         guard let page,self?.watchPage===page else{return}
                         let reason:String
                         switch (try? result.get()) as? String {
-                        case "playing":return
+                        case "playing","paused":return
                         case "access":reason="Check site access using Open site in Settings."
                         case "script":reason="Playback controls did not initialize."
                         case "player":reason="The site did not load its player."
                         case "media":reason="The video could not be decoded or loaded."
                         case "source":reason="The player has no video source."
-                        case "paused":reason="Playback is paused."
                         default:reason="Waiting for the video to load."
                         }
                         host?.callAsyncJavaScript("if(pageOpen&&shown?.adult)$('notice').textContent=message",
