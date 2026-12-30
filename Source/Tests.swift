@@ -1456,3 +1456,46 @@ testEnded().catch(e=>endedPass=String(e)+' '+e.stack)
 """#)
 guard js.evaluateScript("endedPass===true")!.toBool() else {print(js.evaluateScript("String(endedPass)")!.toString()!);exit(1)}
 print("PASS ended broadcast cache, restart, account reset, expiry and rechecking upcoming, missing and new streams")
+js.evaluateScript(#"""
+let missingPlaylistPass=false
+async function testMissingLive(){
+ resetLive();hiddenIds.clear();signed=true;pinLater=true;active=false
+ const creator=fixture('UCabcdefghijklmnopqrstuv',['20'])
+ restore([creator])
+ let state,calls=0,reason='YouTube 404 · playlistNotFound'
+ window.webkit.messageHandlers.lineup.postMessage=s=>{
+ if(typeof s==='string'&&s.startsWith('live:'))state=JSON.parse(s.slice(5))
+ }
+ window.webkit.messageHandlers.account.postMessage=async m=>{
+ if(m.op!=='api')return false
+ if(m.route==='playlistItems'){
+ calls++
+ if(reason)throw Error(reason)
+ return JSON.stringify({items:[{contentDetails:{videoId:'newlive0001'}}]})
+ }
+ return JSON.stringify({items:[{id:'newlive0001',snippet:{title:'Live',channelId:creator.id,liveBroadcastContent:'live'},status:{embeddable:true},liveStreamingDetails:{actualStartTime:new Date((clock-30)*1000).toISOString()}}]})
+ }
+ const scan=()=>discoverLive([creator])
+ await scan();clock+=7200;await scan()
+ assert(calls===2)
+ resetLive();assert(!missingLive.size)
+ liveCache=state;restoreLive()
+ clock+=21599;await scan();assert(calls===2)
+ clock++;await scan();assert(calls===3)
+ await checkLive();assert(calls===4)
+ reason='YouTube 403 · playlistItemsNotAccessible'
+ await checkLive();await scan();await scan()
+ assert(calls===7&&!missingLive.size)
+ reason='YouTube 404 · playlistNotFound'
+ await scan();await scan();await scan();assert(calls===9)
+ reason='';await checkLive()
+ assert(calls===10&&!missingLive.size&&broadcasts.length===1)
+ reason='YouTube 404 · playlistNotFound'
+ await scan();await scan();await scan()
+ assert(calls===13&&broadcasts.length===1)
+ missingPlaylistPass=true
+}
+testMissingLive().catch(e=>missingPlaylistPass=String(e)+' '+e.stack)
+"""#)
+guard js.evaluateScript("missingPlaylistPass===true")!.toBool() else {print(js.evaluateScript("String(missingPlaylistPass)")!.toString()!);exit(1)}
+print("PASS missing live playlists, six-hour expiry, restart, reset, manual bypass, permission errors, recovery and active streams")

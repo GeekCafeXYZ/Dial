@@ -1830,6 +1830,15 @@ async function liveSearch(sources,run,manual){
  if(!done)searchState.at=sec()
  saveLive()
 }
+// Defer automatic discovery only after two missing live playlists for the same creator.
+const missingLive=new Map(),missingTTL=6*3600,missingLimit=2000
+function recordMissingLive(channel){
+ const now=sec(),previous=missingLive.get(channel)
+ const repeated=!!previous&&previous.at<=now&&now-previous.at<86400
+ missingLive.delete(channel)
+ missingLive.set(channel,{at:now,repeated})
+ if(missingLive.size>missingLimit)missingLive.delete(missingLive.keys().next().value)
+}
 // Only YouTube-confirmed endings are reusable across live scans.
 const endedLive=new Map(),endedLimit=6000
 function trimEnded(now){
@@ -1842,8 +1851,11 @@ function saveLive(){
  const state={searchState,limitedSearch,guideRetryAt,fullSyncAt,discoveredAt,quotaUntil,checked:liveChecked,rows,watch:[...liveWatch]}
  // Leave room for the native bridge's 1.5 MB limit even with Unicode titles.
  const raw=JSON.stringify(state)
- if(raw.length<400000&&endedLive.size)state.ended=[...endedLive]
- window.webkit.messageHandlers.lineup.postMessage('live:'+(state.ended?JSON.stringify(state):raw))
+ if(raw.length<400000){
+ if(endedLive.size)state.ended=[...endedLive]
+ if(missingLive.size)state.missing=[...missingLive]
+ }
+ window.webkit.messageHandlers.lineup.postMessage('live:'+(state.ended||state.missing?JSON.stringify(state):raw))
 }
 function liveInterval(){return Math.max(7200,Math.ceil(liveSources.length*86400/4400))}
 function restoreLive(){
@@ -1852,6 +1864,14 @@ function restoreLive(){
  liveCache=null
  if(!cache||!liveSources.length){liveLabel();return}
  const now=sec()
+ missingLive.clear()
+ if(Array.isArray(cache.missing))for(const row of cache.missing.slice(-missingLimit)){
+ if(!Array.isArray(row))continue
+ const [id,entry]=row
+ const at=entry?.at
+ if(typeof id==='string'&&regularPlaylist(id)&&Number.isSafeInteger(at)&&at<=now&&now-at<86400)
+ missingLive.set(id,{at,repeated:entry.repeated===true})
+ }
  endedLive.clear()
  if(Array.isArray(cache.ended))for(const pair of cache.ended.slice(-endedLimit)){
  if(Array.isArray(pair)&&/^[a-zA-Z0-9_-]{11}$/.test(pair[0])&&Number.isFinite(pair[1]))endedLive.set(pair[0],pair[1])
@@ -1969,7 +1989,7 @@ function endBroadcast(id){
 function resetLive(){
  limitedSearch=false;searchState={until:0,used:0,at:0,checked:{},history:{}}
  liveCache=null;guideRetryAt=fullSyncAt=discoveredAt=quotaUntil=0;progress=''
- scanID++;broadcasts=[];liveWatch.clear();endedLive.clear();liveSources=[];liveFailure='';liveChecked=0;scanning=checking=false;nextDiscovery=0
+ scanID++;broadcasts=[];liveWatch.clear();missingLive.clear();endedLive.clear();liveSources=[];liveFailure='';liveChecked=0;scanning=checking=false;nextDiscovery=0
 }
 async function liveAPI(route,params){
  return JSON.parse(await account('api',{route,params}))
@@ -2017,17 +2037,29 @@ async function discoverLive(list=liveSources.length?liveSources:saved,manual=fal
  limitedSearch=false;quotaUntil=0;scanning=true;progress='';liveFailure='';liveLabel()
  const sources=new Map(liveSources.filter(visible).map(c=>[c.id,c]))
  trimEnded(sec())
- const queue=[...sources.keys()],seen=new Set(liveWatch.keys())
+ const now=sec(),activeOwners=new Set(broadcasts.map(c=>c.owner))
+ const queue=[...sources.keys()].filter(id=>{
+ const miss=missingLive.get(id)
+ return manual||activeOwners.has(id)||!miss?.repeated||now<miss.at||now-miss.at>=missingTTL
+ })
+ const seen=new Set(liveWatch.keys())
  let finished=0
  async function load(channel,ids){
  try{
  const page=await liveAPI('playlistItems',{part:'contentDetails',playlistId:'UULV'+channel.slice(2),maxResults:12,fields:'items(contentDetails/videoId)'})
+ if(run!==scanID)return
+ missingLive.delete(channel)
  for(const item of page.items||[]){
  const id=item.contentDetails?.videoId
  if(id&&!seen.has(id)&&!endedLive.has(id)){ids.push(id);seen.add(id)}
  }
  }catch(e){
+ if(run!==scanID)return
+ if(/\b404\b.*\bplaylistNotFound\b/.test(e.message))recordMissingLive(channel)
+ else{
+ missingLive.delete(channel)
  if(!/playlistNotFound|playlistItemsNotAccessible/.test(e.message))throw e
+ }
  }
  if(run===scanID){finished++;progress=finished+'/'+queue.length;liveLabel()}
  }
