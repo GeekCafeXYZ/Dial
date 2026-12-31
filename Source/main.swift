@@ -136,6 +136,8 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     }
     // Catch number keys even when the embedded video has keyboard focus.
     private func channelKey(_ event:NSEvent)->Bool{
+        // Leave all typing and form navigation to the account page.
+        if let page=watchPage,!page.isHidden,YouTubeTV.isAccountPage(page.url){return false}
         guard !typing,tv==nil,xbox==nil,let host=guideView,window.contentView===host,
               event.modifierFlags.intersection([.command,.control,.option,.shift]).isEmpty else{return false}
         // WebKit can keep keyboard focus inside the player after a channel change.
@@ -235,6 +237,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         let script="""
         (()=>{
           if (\(twitch ? "location.origin!=='https://player.twitch.tv'||window===top" : "window!==top")) return
+          if (['accounts.google.com','accounts.youtube.com','consent.google.com'].includes(location.hostname)) return
           // Twitch may restore its own volume when the first frames arrive.
           // Initialize each feed once and respect later manual adjustments.
           const twitchFeed=\(twitch ? "true" : "false")
@@ -411,7 +414,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             adultPlayer=adult != nil
             if watchPage == nil {
                 let config=WKWebViewConfiguration()
-                config.websiteDataStore = adultPlayer ? AdultListings.store : (rumblePlayer ? Rumble.store : .nonPersistent())
+                config.websiteDataStore = adultPlayer ? AdultListings.store : (rumblePlayer ? Rumble.store : YouTubeTV.store)
                 config.mediaTypesRequiringUserActionForPlayback=[]
                 let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
                 var script=watchStyle
@@ -491,10 +494,13 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         page.isHidden=data["hidden"] as? Bool ?? false
         let bounds=host.bounds
         let y=host.isFlipped ? rect[1]*zoom : bounds.height-(rect[1]+rect[3])*zoom
-        page.frame=wide ? bounds : CGRect(x:rect[0]*zoom,y:y,width:rect[2]*zoom,height:rect[3]*zoom).intersection(bounds)
+        let frame=wide ? bounds : CGRect(x:rect[0]*zoom,y:y,width:rect[2]*zoom,height:rect[3]*zoom).intersection(bounds)
+        guard page.frame != frame else{return}
+        page.frame=frame
         sizeWatchPage(page)
     }
     private func sizeWatchPage(_ page:WKWebView){
+        guard !YouTubeTV.isAccountPage(page.url) else{return}
         page.callAsyncJavaScript("window.dispatchEvent(new Event('resize'))",arguments:[:],in:nil,in:.defaultClient,completionHandler:nil)
     }
     func webView(_ page:WKWebView,didFinish navigation:WKNavigation!){
@@ -700,6 +706,15 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         }
         if w===watchPage && adultPlayer && a.targetFrame?.isMainFrame != false {
             guard let url=a.request.url,TVPage.adult("").allows(url) else {decisionHandler(.cancel);return}
+        }
+        if w===watchPage,!adultPlayer,!rumblePlayer,a.targetFrame?.isMainFrame != false,
+           YouTubeTV.isAccountPage(a.request.url) {
+            clearNumber()
+            if a.targetFrame == nil {
+                decisionHandler(.cancel)
+                w.load(a.request)
+                return
+            }
         }
         if w===watchPage {decisionHandler(a.request.url?.scheme=="https" ? .allow : .cancel);return}
         if a.targetFrame?.isMainFrame == false {decisionHandler(.allow);return}

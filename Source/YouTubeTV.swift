@@ -26,6 +26,21 @@ enum TVPage:Equatable {
     }
 }
 @MainActor final class YouTubeTV:NSObject, WKNavigationDelegate {
+    // Preserve Discover's existing profile for both TV and desktop watch pages.
+    static let store:WKWebsiteDataStore = {
+        if #available(macOS 14.0,*) {
+            return WKWebsiteDataStore(forIdentifier:UUID(uuidString:"2F0E0D66-318F-44A2-BF75-0FEA4753D7D9")!)
+        }
+        return .default()
+    }()
+    static func isAccountPage(_ url:URL?)->Bool {
+        guard let url, url.scheme=="https" else{return false}
+        switch url.host?.lowercased() {
+        case "accounts.google.com","consent.google.com","accounts.youtube.com": return true
+        case "www.youtube.com","youtube.com": return url.path=="/signin" || url.path.hasPrefix("/signin/")
+        default: return false
+        }
+    }
     private let page:TVPage
     private let web:WKWebView
     private let guide:WKWebView
@@ -66,10 +81,7 @@ enum TVPage:Equatable {
         window=host.window
         let config=WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback=[]
-        if page.isAdult {config.websiteDataStore = AdultListings.store}
-        else if #available(macOS 14.0,*) {
-            config.websiteDataStore=WKWebsiteDataStore(forIdentifier:UUID(uuidString:"2F0E0D66-318F-44A2-BF75-0FEA4753D7D9")!)
-        }
+        config.websiteDataStore = page.isAdult ? AdultListings.store : Self.store
         if !page.isAdult,let url=Bundle.main.url(forResource:"TVQuality",withExtension:"js"),
            let source=try? String(contentsOf:url,encoding:.utf8){
             config.userContentController.addUserScript(WKUserScript(source:source,injectionTime:.atDocumentStart,forMainFrameOnly:true))

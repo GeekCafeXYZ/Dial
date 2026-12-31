@@ -7,6 +7,7 @@ struct PadRepeat {
     var next = 0.0
     var count = 0
     mutating func changes(_ pressed:Set<String>, time:Double)->[String] {
+        if pressed.isEmpty && previous.isEmpty {return []}
         let taps = pressed.subtracting(previous)
         let directions = ["up","down","left","right","pageUp","pageDown"]
         defer {previous=pressed}
@@ -48,20 +49,37 @@ struct ViewPress {
     var onBack:(()->Void)?
     weak var web:WKWebView?
     var lastName:String?
-    var timer:Timer?
+    private var timer:Timer?
     var sheetInput:((String)->Void)?
     var events=PadRepeat()
     var active=false
     func start(_ view:WKWebView){
+        timer?.invalidate()
         web=view
         timer=Timer.scheduledTimer(withTimeInterval:1.0/60,repeats:true){[weak self] _ in
             MainActor.assumeIsolated{self?.poll()}
         }
     }
     func poll(){
-        guard let web,NSApp.isActive, (web.window?.isKeyWindow==true && web.window?.attachedSheet==nil) || (sheetInput != nil && NSApp.keyWindow?.sheetParent != nil) else{active=false;return}
+        guard let web else{timer?.invalidate();timer=nil;return}
+        let focused=web.window?.isKeyWindow==true && web.window?.attachedSheet==nil
+        let inSheet=sheetInput != nil && NSApp.keyWindow?.sheetParent != nil
+        guard NSApp.isActive,focused || inSheet else {
+            active=false
+            comboStart=nil
+            timer?.fireDate=Date(timeIntervalSinceNow:0.1)
+            return
+        }
+        let controllers=GCController.controllers()
+        if controllers.isEmpty {
+            timer?.fireDate=Date(timeIntervalSinceNow:0.25)
+            active=false
+            comboStart=nil
+            viewPress=ViewPress()
+            if lastName=="" {return}
+        }
         if let exit=xboxExit,sheetInput==nil {
-            let held=GCController.controllers().contains { pad in
+            let held=controllers.contains { pad in
                 guard let g=pad.extendedGamepad else{return false}
                 return g.buttonOptions?.isPressed==true && g.buttonMenu.isPressed
             }
@@ -74,7 +92,7 @@ struct ViewPress {
         var pressed=Set<String>()
         var viewDown=false
         var names=[String]()
-        for pad in GCController.controllers(){
+        for pad in controllers{
             let name=pad.vendorName ?? pad.productCategory
             func direction(_ axis:GCControllerDirectionPad){
                 let x=axis.xAxis.value,y=axis.yAxis.value

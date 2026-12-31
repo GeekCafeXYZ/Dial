@@ -33,6 +33,19 @@ let clock=shown.start+60;Date.now=()=>clock*1000
  assert(isNewRelease(clock,clock)&&!isNewRelease(clock+1,clock)&&!isNewRelease(undefined,clock))
  assert(videoRecord({id:'unknown',snippet:{}},240).length===4)
 }
+{
+ for(const published of [undefined,clock-604800,clock-30]){
+   const badges=[]
+   const slot={program:{ageRestricted:true,published,id:'ageTest'},title:'Show',
+     querySelector:q=>badges.find(b=>'.'+b.className===q),firstElementChild:{prepend:b=>badges.unshift(b)}}
+   markRelease(slot,clock)
+   markRelease(slot,clock)
+   assert(badges[0].className==='ageBadge'&&badges[0].textContent==='18+')
+   assert(slot.title.startsWith('Age restricted (18+) · '))
+   assert(badges.length===(published===clock-30?2:1))
+   if(badges.length===2)assert(badges[1].textContent==='NEW')
+ }
+}
 let last
 ready=true;player={loadVideoById:v=>last=v,getCurrentTime:()=>20}
 tune(0);assert(last.startSeconds===60)
@@ -111,7 +124,7 @@ padAction('next');assert(cinema&&index===2)
 padAction('wide');assert(!cinema)
 clock=shown.end;tick();assert(!cinema)
 $('restart').onclick();assert(!cinema&&replay)
-config.events.onError({data:101});assert(!cinema)
+config.events.onError({data:100});assert(!cinema&&!pageOpen)
 """#)
 print("PASS watch, controller back, resume, channel change, guide during rollover and error recovery")
 js.evaluateScript(#"""
@@ -275,6 +288,15 @@ async function verifyPage(){
  const other={id:'UCO4rvxZ-bJ6uGDeSkMCmzEa',name:'Other'}
  await populateChannel(request,other,'UU'+other.id.slice(2))
  assert(available(other)&&at(other,sec()).page)
+ const mixed=async route=>route==='playlistItems'?{items:['abcdefghijk','abcdefghijz'].map(videoId=>({contentDetails:{videoId}}))}:
+ {items:['abcdefghijk','abcdefghijz'].map((id,i)=>({id,snippet:{title:id,categoryId:'20',liveBroadcastContent:'none'},
+ contentDetails:{duration:'PT21M',contentRating:i?{ytRating:'ytAgeRestricted'}:{}},status:{embeddable:!i}}))}
+ const both={id:c.id,name:'Mixed'}
+ await populateChannel(mixed,both,'UU'+c.id.slice(2))
+ assert(both.videos.length===2&&both.videos[1][4]==='age')
+ const first=at(both,sec()),second=at(both,first.end)
+ const restricted=first.ageRestricted?first:second
+ assert(restricted.ageRestricted&&restricted.page&&first.page!==second.page)
  pagePass=true
 }
 verifyPage().catch(e=>{pagePass=String(e)})
@@ -283,10 +305,27 @@ precondition(js.evaluateScript("pagePass===true")!.toBool())
 print("PASS watch-page schedules for restricted channels")
 js.evaluateScript(#"""
 $('screen').getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800})
+for(const data of [101,150]){
+ use([{name:'Test',id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',videos:[['abcdefghijk','Check',900,'20']]}])
+ tune(index)
+ config.events.onError({data,target:{getVideoData:()=>({video_id:'other'})}})
+ assert(!pageOpen)
+ config.events.onError({data})
+ assert(pageOpen&&!cinema&&shown.page)
+ preview()
+}
 let testMessages=[]
 window.webkit.messageHandlers.lineup.postMessage=m=>testMessages.push(m)
 setCinema(false)
 category=allCategory
+use([{name:'Restricted',id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',videos:[['abcdefghijk','Check',900,'20','age']]}])
+selectChannel(index)
+assert(!cinema&&pageOpen&&testMessages.some(m=>m.wide===false&&m.video===shown.id&&m.seconds===sec()-shown.start))
+testMessages=[]
+$('restart').onclick()
+assert(testMessages.some(m=>m.video===shown.id&&m.seconds===0))
+preview()
+testMessages=[]
 use([{name:'Watch page',id:'UCO4rvxZ-bJ6uGDeSkMCmzEg',videos:[['abcdefghijk','Check',900,'20','page']]}])
 selectChannel(index)
 assert(!cinema&&pageOpen&&testMessages.some(m=>m.wide===false&&m.video==='abcdefghijk'))
@@ -1559,3 +1598,29 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS Rumble guide refresh, filters, programme boundaries, resume eligibility and categories")
+
+js.evaluateScript(#"""
+{
+ const oldGuide=renderedGuide,oldIndex=index,oldRedraw=redrawAt
+ let reads=0
+ const cell=(start,end)=>({program:{start,end},classList:{toggle(k,v){this[k]=v}}})
+ const row=(channel,end,position)=>{
+   const slots=[cell(0,end),cell(end,end+60)]
+   return {channel,position,track:{nextChange:end},slots,querySelectorAll(){reads++;return slots}}
+ }
+ const navigation=Array.from({length:750},(_,i)=>row(i+10,i===20?10:40,i))
+ renderedGuide={navigation,rows:new Map(navigation.map(r=>[r.channel,r]))}
+ index=30
+ assert(padRows()===navigation&&padRows()[renderedGuide.rows.get(index).position].channel===index)
+ advanceGuide(10)
+ assert(reads===1&&redrawAt===40)
+ const [expired,current]=navigation[20].slots
+ assert(!expired.classList.chosen&&!expired.classList.current&&current.classList.chosen&&!current.classList.current)
+ advanceGuide(39)
+ assert(reads===1)
+ advanceGuide(40)
+ assert(reads===750&&redrawAt===70&&navigation[0].slots[1].classList.current)
+ renderedGuide=oldGuide;index=oldIndex;redrawAt=oldRedraw
+}
+"""#)
+print("PASS 750-row controller order, staggered programme transitions and selected highlight")
