@@ -13,6 +13,11 @@ A full-screen TV guide for Apple silicon Macs running macOS 14 or later. Tune in
 
 >Dial brings you the latest and newest videos from your subs on youtube, creating category based channels from your favorite creators.
 
+<img width="2560" height="1440" alt="Screenshot 2026-12-30 at 7 14 04 PM (2)" src="https://github.com/user-attachments/assets/18f5339b-90ec-419b-9eca-6258e34deb38" />
+
+>Modern inspired Shaw Direct TV theme.
+
+
 ### Other Features
 - Full gamepad support
 - IPTV-ORG channels
