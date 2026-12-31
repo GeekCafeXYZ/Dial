@@ -29,7 +29,10 @@ cp ../.build/Sparkle/LICENSE "$d/Resources/Sparkle-LICENSE.txt"
 rm -f "$d/Resources/DesktopClient.json"
 if test -f DesktopClient.json; then cp DesktopClient.json "$d/Resources/"; fi
 cat > "$d/Info.plist" <<'PLIST'
-<plist version="1.0"><dict>
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
 <key>GCSupportsControllerUserInteraction</key><true/>
 <key>GCSupportedGameControllers</key><array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict><dict><key>ProfileName</key><string>MicroGamepad</string></dict></array>
 <key>CFBundleIconFile</key><string>Dial.icns</string>
@@ -37,8 +40,8 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>1.0.33</string>
-<key>CFBundleVersion</key><string>94</string>
+<key>CFBundleShortVersionString</key><string>1.0.34</string>
+<key>CFBundleVersion</key><string>95</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>
@@ -48,6 +51,7 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>SURequireSignedFeed</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>CFBundlePackageType</key><string>APPL</string>
-</dict></plist>
+</dict>
+</plist>
 PLIST
 codesign -s "${DIAL_SIGN_IDENTITY:--}" --force ../Dial.app

@@ -2049,13 +2049,17 @@ async function checkLive(){
  $('notice').textContent='No saved subscriptions. Use Settings → Sync now.'
  return
  }
- $('notice').textContent='Checking your subscriptions for live broadcasts…'
+ $('notice').textContent='Checking YouTube and Rumble for live broadcasts…'
  await discoverLive(undefined,true)
+ // Also check Rumble for live broadcasts
+ if(rumbleRows.length){
+ $("notice").textContent="Checking Rumble followed channels…"
+ await scanRumbleLive(false)
+ }
  if(!liveFailure)$('notice').textContent=limitedSearch?lastSearch:'Checked '+liveSources.filter(visible).length+' channels · '+broadcasts.length+' live now.'
  else {
  $('notice').textContent='Live check failed · '+liveFailure+' · '+broadcasts.length+' saved.'
  }
-}
 function liveLabel(){
  const button=$('liveScan')
  const total=channels.filter(c=>c.stream&&!c.music&&!c.iptv&&visible(c)).length
@@ -2076,7 +2080,7 @@ function assignLive(entries,previous){
  for(const c of [...entries].sort((a,b)=>Number(slots.has(b.id))-Number(slots.has(a.id))||b.stream.start-a.stream.start||a.name.localeCompare(b.name))){
  if(owners.has(c.owner)||!visible(c))continue
  owners.add(c.owner)
- const number=slots.get(c.id)
+ const number=slots.get(c.id)||slots.get(c.id.replace(/^live:|rb-live:/,''))
  if(number>=firstLive&&number<=99&&!used.has(number)){c.number=number;used.add(number)}else delete c.number
  chosen.push(c)
  if(chosen.length===100-firstLive)break
