@@ -222,6 +222,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         return result == .alertSecondButtonReturn
     }
     private var watchPage:WKWebView?
+    private var rumblePlayer=false
     private var adultPlayer=false
     private var adultRequest:URLRequest?
     // Fit the whole YouTube player, with its own controls, in both the guide preview and fullscreen.
@@ -262,7 +263,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             twitchFrame=message.frameInfo
             kind="twitch"
         }else if page===watchPage,message.frameInfo.isMainFrame {
-            kind=adultPlayer ? "adult":"youtube"
+            kind=adultPlayer ? "adult":(rumblePlayer ? "rumble":"youtube")
         }else{return}
         host.callAsyncJavaScript("reportPlayback(kind,playing)",arguments:["kind":kind,"playing":playing],in:nil,in:.page,completionHandler:nil)
     }
@@ -360,7 +361,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     private func watchMessage(_ data:[String:Any],_ host:WKWebView){
         if let kind=data["toggleVideo"] as? String {
             let twitch=kind=="twitch"
-            guard twitch ? twitchFrame != nil : (kind=="youtube" && !adultPlayer),
+            guard twitch ? twitchFrame != nil : (kind==(rumblePlayer ? "rumble":"youtube") && !adultPlayer),
                   let page=twitch ? host : watchPage else{return}
             page.callAsyncJavaScript("""
                 const video=document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video')
@@ -388,8 +389,11 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             return
         }
         var destination:URL?
+        let rumble=data["rumble"] as? String
         let adult=data["adultKey"] as? String
-        if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
+        if let key=rumble,let seconds=data["seconds"] as? Int {
+            destination=Rumble.embed(key,seconds)
+        } else if let key=adult, key.range(of:"^[a-zA-Z0-9_-]{5,64}$",options:.regularExpression) != nil {
             destination=URL(string:"https://www.pornhub.com/embed/"+key+"?autoplay=1")
         } else if let id=data["video"] as? String,
            id.range(of:"^[A-Za-z0-9_-]{11}$",options:.regularExpression) != nil,
@@ -397,21 +401,33 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             destination=URL(string:"https://www.youtube.com/watch?v=\(id)&t=\(seconds)s")
         }
         if let url=destination {
-            if adult != nil || adultPlayer {
+            if adult != nil || adultPlayer || rumble != nil || rumblePlayer {
                 watchPage?.pauseAllMediaPlayback()
                 watchPage?.stopLoading()
                 watchPage?.removeFromSuperview()
                 watchPage=nil
             }
+            rumblePlayer=rumble != nil
             adultPlayer=adult != nil
             if watchPage == nil {
                 let config=WKWebViewConfiguration()
-                config.websiteDataStore = adultPlayer ? AdultListings.store : .nonPersistent()
+                config.websiteDataStore = adultPlayer ? AdultListings.store : (rumblePlayer ? Rumble.store : .nonPersistent())
                 config.mediaTypesRequiringUserActionForPlayback=[]
                 let offset=max(0,min(86400,data["seconds"] as? Int ?? 0))
                 var script=watchStyle
                 var playbackSource:String?
-                if adultPlayer {
+                if rumblePlayer {
+                    script="""
+                    if(location.origin==="https://rumble.com"&&location.pathname.startsWith("/embed/")){
+                      const start=v=>v.play().catch(()=>{})
+                      const video=document.querySelector("video")
+                      if(video)start(video)
+                      else document.addEventListener("loadedmetadata",e=>{
+                        if(e.target.tagName==="VIDEO")start(e.target)
+                      },{capture:true,once:true})
+                    }
+                    """
+                } else if adultPlayer {
                     preferNativeHLS(config.userContentController)
                     config.preferences.inactiveSchedulingPolicy = .none
                     script=""
@@ -550,6 +566,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             return await self.confirmRemoval(title)
         }
         c.userContentController.addScriptMessageHandler(AdultListings(),contentWorld:.page,name:"adultListings")
+        c.userContentController.addScriptMessageHandler(Rumble(),contentWorld:.page,name:"rumble")
         c.userContentController.addScriptMessageHandler(twitchService,contentWorld:.page,name:"twitch")
         c.userContentController.addScriptMessageHandler(IPTVHandler(),contentWorld:.page,name:"iptv")
         c.userContentController.addScriptMessageHandler(account,contentWorld:.page,name:"account")
@@ -659,7 +676,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         if s.hasPrefix("last:") {
             let id=String(s.dropFirst(5))
             if id.isEmpty {d.removeObject(forKey:"lastChannel")}
-            else if (id.hasPrefix("iptv:") && id.utf8.count<=4096) || id.range(of:"^dial-(new|news|blogs|gaming|film|auto|tech|hs|music|sports|docs|entertainment|travel|pets)$",options:.regularExpression) != nil || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
+            else if id.range(of:"^rb:/(c|user)/[A-Za-z0-9_.-]{1,180}$",options:.regularExpression) != nil || (id.hasPrefix("iptv:") && id.utf8.count<=4096) || id.range(of:"^dial-(new|news|blogs|gaming|film|auto|tech|hs|music|sports|docs|entertainment|travel|pets)$",options:.regularExpression) != nil || id.range(of:"^UC[A-Za-z0-9_-]{22}$",options:.regularExpression) != nil {
                 d.set(id,forKey:"lastChannel")
             }
             return
@@ -678,6 +695,9 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         panel.beginSheetModal(for:window){result in completionHandler(result == .OK ? panel.urls:nil)}
     }
     func webView(_ w:WKWebView,decidePolicyFor a:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void){
+        if w===watchPage && rumblePlayer && a.targetFrame?.isMainFrame != false {
+            guard let url=a.request.url,url.scheme=="https",url.host=="rumble.com",url.path.hasPrefix("/embed/") else{decisionHandler(.cancel);return}
+        }
         if w===watchPage && adultPlayer && a.targetFrame?.isMainFrame != false {
             guard let url=a.request.url,TVPage.adult("").allows(url) else {decisionHandler(.cancel);return}
         }

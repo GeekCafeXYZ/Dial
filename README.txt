@@ -1,4 +1,8 @@
-Dial 1.0.30 • Apple silicon Mac
+Dial 1.0.33 • Apple silicon Mac
+
+Settings → Rumble → Sign in to Rumble imports followed channels. Rumble channels follow the YouTube channels in both guide styles. Select Rumble to see only those channels, or use their category tabs. Dial uses the most common category among the three latest eligible uploads and places unclassified channels in Other. Shorts and restricted uploads are excluded. Active public broadcasts appear in Live now and Rumble on channels 17–99. Dial checks followed channels every two minutes and when you select Check live.
+
+Dial refreshes Rumble every six hours while running. Use Sync now for an immediate refresh. Disconnect clears the Rumble session and local listings on this Mac. It leaves your follows on Rumble intact.
 
 In Discover, press Y or choose Window → YouTube TV Playback Resolution to see the decoded video dimensions. Available quality depends on the video, device and YouTube player.
 

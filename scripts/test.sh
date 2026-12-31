@@ -16,6 +16,9 @@ swift -module-cache-path /tmp/dial-swift-cache XboxTests.swift
 ../.build/node/bin/node AdultListingsTests.js
 runcheck AdultListingTests AdultListings.swift YouTubeTV.swift
 runcheck GuideBackupTests DialPreferences.swift
+../.build/node/bin/node RumbleTests.js
+../.build/node/bin/node RumblePlaybackTests.js
+runcheck RumblePlaybackTests Rumble.swift
 ../.build/node/bin/node TVQualityTests.js
 runcheck TVPageTests YouTubeTV.swift AdultListings.swift
 runcheck AccountTests Account.swift DialPreferences.swift

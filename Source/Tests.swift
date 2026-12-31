@@ -1519,3 +1519,43 @@ for(const [width,height] of [[870,650],[1280,720],[1920,1080],[2048,1152],[3440,
 }
 """#)
 print("PASS Shaw Direct sizing across presets, TV and window dimensions, and WebKit zoom")
+
+js.evaluateScript(#"""
+{
+ const source={id:'rb:/c/example',name:'Example',rumble:true,genre:rumbleGenre('News'),
+ videos:[['rb:vabc','Daily news',1200,null,'rumble',sec()-7200],['rb:vxyz','The interview',1500,null,'rumble',sec()-3600]]}
+ const before=rumbleRows
+ rumbleRows=[source]
+ channels=combineGuide(combineGuide(channels))
+ const i=channels.indexOf(source)
+ assert(i>=0&&channels.filter(c=>c.rumble).length===1)
+ assert(categoryCounts().get('Rumble')===1&&!ytChoices.includes('Rumble'))
+ category='Rumble';assert(listed(source))
+ category='News';assert(listed(source))
+ category='Sports';assert(!listed(source))
+ category=allCategory
+ const v=at(source,sec())
+ assert(v.rumble&&v.page&&v.start<=sec()&&v.end>sec())
+ assert(at(source,v.end).id!==v.id&&resumable(source))
+ assert(rumbleGenre('Science & Technology')==='Technology')
+ assert(rumbleGenre('Politics')==='Politics'&&categoryOrder.includes('Politics'))
+ assert(rumbleGenre('')==='Other')
+ source.path='/c/example'
+ const now=sec(),record={path:source.path,key:'v1234',title:'On air',started:now-1800}
+ rumbleLiveRows=rumbleBroadcasts([record],now)
+ channels=combineGuide(combineGuide(channels))
+ const live=channels.find(c=>c.id==='rb-live:v1234')
+ assert(live&&available(live)&&!resumable(live)&&live.number>=firstLive&&live.number<=99)
+ assert(at(live,now).live&&at(live,now).rumble&&categoryCounts().get('Rumble')===2)
+ for(const label of ['Rumble',liveCategory,'News',allCategory]){
+   category=label;assert(listed(live))
+ }
+ hiddenIds.add(source.id);assert(!listed(live));hiddenIds.delete(source.id)
+ assert(rumbleBroadcasts([],now+120).length===1&&rumbleBroadcasts([],now+610).length===0)
+ rumbleLiveRows=rumbleBroadcasts([{path:source.path,key:''}],now+121)
+ channels=combineGuide(channels)
+ assert(!channels.some(c=>c.id===live.id)&&channels.includes(source))
+ rumbleRows=before
+}
+"""#)
+print("PASS Rumble guide refresh, filters, programme boundaries, resume eligibility and categories")
