@@ -1,4 +1,6 @@
-Dial 1.0.26 • Apple silicon Mac
+Dial 1.0.27 • Apple silicon Mac
+
+Settings → Guide style switches between Dial Guide (default) and Shaw Direct. The Dial Direct layout shows a 90-minute timetable beside the video preview. Dial remembers the selection.
 
 Quit any earlier Dial build before opening Dial.app. This is a locally signed development build. Google registration is not included. Sample channels work without registration.
 

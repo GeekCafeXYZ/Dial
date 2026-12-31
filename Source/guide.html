@@ -244,14 +244,14 @@ body.twitchPlaying:not(.wide) #screen{min-width:400px;min-height:300px}
 #settings #status,#settings #permissionStatus{color:#ffdbac}
 .accountActions{flex:none;gap:6px;flex-wrap:wrap}
 .accountActions button,.settingsHead button{padding:8px 14px;font-size:13px}
-#sizeOptions,#guideSource{display:flex;gap:3px;padding:3px;border-radius:24px;background:#080e1c66;margin:0;width:72%;box-shadow:inset 0 1px 4px #0002}
-:is(#sizeOptions,#guideSource) button{flex:1;padding:8px 4px;white-space:nowrap;box-shadow:none;background:transparent;font-size:13px}
-:is(#sizeOptions,#guideSource) button[aria-pressed=true]{background:#eff5ff;color:#11213a}
-:is(#sizeOptions,#guideSource) button[aria-pressed=false]:hover{background-color:#ffffff22}
-:is(#sizeOptions,#guideSource) button.padFocus{background:#385782!important}
+#sizeOptions,#guideSource,#guideStyle{display:flex;gap:3px;padding:3px;border-radius:24px;background:#080e1c66;margin:0;width:72%;box-shadow:inset 0 1px 4px #0002}
+:is(#sizeOptions,#guideSource,#guideStyle) button{flex:1;padding:8px 4px;white-space:nowrap;box-shadow:none;background:transparent;font-size:13px}
+:is(#sizeOptions,#guideSource,#guideStyle) button[aria-pressed=true]{background:#eff5ff;color:#11213a}
+:is(#sizeOptions,#guideSource,#guideStyle) button[aria-pressed=false]:hover{background-color:#ffffff22}
+:is(#sizeOptions,#guideSource,#guideStyle) button.padFocus{background:#385782!important}
 @media(max-width:560px){
  .settingRow{align-items:stretch;flex-direction:column}
- #sizeOptions,#guideSource{width:100%}
+ #sizeOptions,#guideSource,#guideStyle{width:100%}
  .settingsBody{padding-inline:12px}
 }
 @media(max-height:740px){
@@ -413,11 +413,107 @@ body.wide #dialer[open]{display:block!important}
 #adultCard #adultAdd.padFocus{color:#361b06!important;outline-color:#361b06!important}
 article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13px);padding-inline:9px}
 #appVersion{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Dial Direct shares the player, controls and programme grid with Dial Guide. */
+#directDescription{display:none}
+body.direct:not(.wide){
+ --rail:10.8vw;--station-height:11vh;--rule:#88898d;--sky:#72c8ff;
+ display:grid;grid-template-columns:minmax(0,59fr) minmax(0,39fr);
+ grid-template-rows:11vh 5vh 5vh minmax(0,1fr) auto;column-gap:1.55vw;
+ padding:3vh .8vw 2vh;height:100vh;overflow:hidden;
+ background:linear-gradient(#09080b,#222124 21%,#4b494b 56%,#19171b 84%,#080709);
+ font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif
+}
+.direct header{grid-area:1/1;height:auto;display:grid;grid-template-columns:auto auto auto auto 1fr auto;gap:.35vw;grid-template-rows:6vh 4vh}
+.direct header .brand{font-family:inherit;grid-area:1/1/2/5;font-size:2.5vw;gap:.4vw;text-shadow:0 2px 4px black}
+.direct .brand::before{content:"";width:5.6vh;height:5.6vh;background:center/145% url(Dial.png) no-repeat}
+.direct .brandText{gap:.45vw}
+.direct .brandText::after{content:"Direct";font-size:.85em;font-weight:400;letter-spacing:-.04em}
+.direct header :is(.logo,#source,#padInfo){display:none}
+.direct header #date,.direct header #clock{display:block;font-size:1.65vw;color:white;margin:0;text-align:right;letter-spacing:-.04em}
+.direct header #clock{margin-left:.25vw}
+.direct header :is(button,#filter),.direct #categories button,.direct article .controls button{
+ min-width:0;height:3.8vh;padding:0 .65vw;border-radius:.6vh;font:550 1.16vw -apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ background:linear-gradient(#535255,#18171a 65%,#242327);box-shadow:inset 0 1px #ffffff40,0 1px 2px #0008;border:1px solid #111
+}
+.direct header .bar{gap:.35vw;margin:0;padding:0;border:0;min-width:0}
+.direct header #filter{width:0;flex:1;background:#121214}
+.direct #categories{
+ grid-area:2/1;min-width:0;margin:0;padding:0;gap:0;border-radius:2.5vh;
+ overflow:hidden;background:none;box-shadow:none;backdrop-filter:none
+}
+.direct #categories>button{height:100%;border:0;padding-inline:1vw;box-shadow:inset 0 1px #ffffff40}
+.direct #categories>#categoryPrev{border-radius:2.5vh 0 0 2.5vh}
+.direct #categories>#categoryNext{border-radius:0 2.5vh 2.5vh 0}
+.direct #categoryTabs{gap:0;height:100%;border-radius:0}
+.direct #categories #categoryTabs button{height:100%;border-radius:0;box-shadow:none;border:0;padding-inline:.85vw}
+.direct #categoryTabs button{background:none;color:#eee}
+.direct #categoryTabs button.picked.padFocus{outline-color:#77caff!important;color:#092e55!important}
+.direct #categoryTabs button.picked,.direct :is(header,.controls) button:enabled:hover,.direct #categories button:hover{
+ background:linear-gradient(#fff,#c0bec2);color:#092e55
+}
+.direct #categoryTabs span{font-size:.9vw;margin-left:.4vw}
+.direct #timeline{grid-area:3/1;height:auto;gap:1px;margin:0;border-radius:0;background:linear-gradient(black,#18181a);color:white;font-weight:400;border-block:1px solid var(--rule)}
+.direct #timeline :is(.track,.corner,.tick){height:100%;line-height:4.7vh;font-size:1.55vw;letter-spacing:0;padding-left:.55vw}
+.direct #timeline .track{padding:0}
+.direct #timeline .tick{border-color:var(--rule)}
+.direct .needle{display:none}
+.direct #grid{grid-area:4/1;container-type:size;margin:0;padding:0;scrollbar-width:none;background:#080809}
+.direct #grid::-webkit-scrollbar{display:none}
+.direct #grid .row{--station-height:calc(100cqh / 6 - 1px);gap:1px;margin:0;background:var(--rule);border-bottom:1px solid var(--rule)}
+.direct #grid .station{flex-direction:row-reverse;background:black;color:white;gap:.3vw;padding:0 .5vw;box-shadow:none;--guide-radius:0}
+.direct #grid .stationLabel .clip{display:none}
+.direct #grid .stationLabel small{font:400 1.55vw -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:white;text-align:center}
+.direct #grid .avatar{width:min(5vw,8.8vh);height:min(5vw,8.8vh);border-radius:.3vw;clip-path:none;font-size:1.6vw}
+.direct #grid .stationPhoto{object-fit:contain;background:black}
+.direct #grid .station:is(.chosen,:hover){box-shadow:inset 0 0 0 2px var(--sky)}
+.direct #grid .watchRow .station small{color:#ffb369}
+.direct #grid :is(.slot,.guideAction){
+ --guide-radius:0;background:linear-gradient(#242833,#153e70 92%,#177de1 94%);color:white;
+ padding:.6vh .5vw 1vh;white-space:normal;font:400 1.86vw/1.18 -apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ display:flex;flex-direction:column;justify-content:center;align-items:flex-start;box-shadow:none;overflow:hidden
+}
+.direct #grid .slot .clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:normal;max-width:100%}
+.direct #grid .slot small{font-size:0;line-height:0;margin:0;color:transparent}
+.direct #grid .slot small b{position:absolute;bottom:.6vh;right:.3vw;font:700 1vw/1 Arial,sans-serif;padding:1px 3px;margin:0;border-radius:0}
+.direct #grid .newBadge{color:black;background:white;border:1px solid #333}
+.direct #grid .slot:has(small b){padding-bottom:2.1vh}
+.direct #grid :is(.slot,.guideAction):is(.chosen,:hover,.padFocus,:focus-visible){
+ background:linear-gradient(#fafafa,#eee 56%,#aaa9ad);color:#06396c!important;text-shadow:0 1px white
+}
+.direct #grid .slot.padFocus{outline-color:#60caff!important}
+body.direct:not(.wide) main{grid-area:1/2/-1/3;padding:0;min-height:0;margin:0;gap:0;flex-direction:column;align-items:stretch;
+ border-radius:0;clip-path:none;box-shadow:none;backdrop-filter:none;background:linear-gradient(#09090a80,transparent);border-left:1px solid #777}
+body.direct:not(.wide) main::before,body.direct:not(.wide) main::after{display:none}
+body.direct:not(.wide) #screen{width:100%;min-width:0;min-height:0;border-radius:0;box-shadow:0 0 0 1px #888}
+.direct article{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:1.8vh 1.1vw .5vh;gap:1vh;font-size:1.65vw}
+.direct article>*{flex:none}
+.direct article #title{order:-5;margin:0;color:var(--sky);font-size:2.25vw;font-weight:600;letter-spacing:0;text-shadow:0 1px 2px #111}
+.direct article #span{order:-4;color:white;font-size:1.55vw;font-weight:600;line-height:1.2}
+.direct #directDescription:not(:empty){order:-3;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.28;overflow-wrap:anywhere}
+.direct article #next{order:-2;color:#ddd;font-size:1.35vw}
+.direct article #by{margin-top:auto;font-size:1.5vw}
+.direct article #mode{font-size:1.1vw;color:var(--sky);letter-spacing:.06em}
+.direct article #meter{height:.45vh;margin:0}
+.direct article #meter::-webkit-progress-value{background:var(--sky)}
+.direct article .controls button.green{background:linear-gradient(#fff,#bfc7d0);color:#092e55}
+.direct article .controls{margin:.5vh 0;gap:.4vw}
+.direct article .controls button{height:4.4vh;font-size:1.18vw}
+.direct #padHelp{grid-area:5/1;font-size:1.05vw;border:0;padding:1.5vh 0 1vh;color:white;white-space:normal;line-height:1.8}
+.direct #padLabel{display:none}
+.direct #padHelp b{color:#fff;text-shadow:0 1px 1px #000;background:#343338;padding:.12em .36em;border:1px solid #888;border-radius:1em}
+.direct #padHelp b:nth-of-type(1){background:#358324}
+.direct #padHelp b:nth-of-type(2){background:#bc2929}
+.direct #padHelp b:nth-of-type(3){background:#2369b8}
+.direct #padHelp b:nth-of-type(4){background:#b88b09}
+/* Keep the first paint neutral until native preferences and listings arrive. */
+body.starting{visibility:hidden;background:#09090b}
 </style>
+<body class=starting>
 <header><div class=brand><span class=logo>▶</span><span class=brandText>Dial<small class=clip id=padInfo hidden></small></span></div><small id=source></small><small class=push id=date></small><time id=clock></time><button id=cc title="Subtitles">CC Auto</button><button id=playToggle onclick="pausePad()">▶ Play</button><button id=accountButton onclick="$('settings').showModal()">Settings</button><button id=liveScan disabled>Check live</button><div class=bar role=group aria-label="Guide controls"><input type=search id=filter aria-label="Find a channel" placeholder="Find a channel"><button id=now>Now</button></div><button id=youtubeTV title="Discover on YouTube · Menu or Esc returns to Dial">Discover</button></header>
 <main><div id=screen></div><article>
 <div class=tag id=mode></div><h1 id=title></h1><div id=by class=clip></div>
-<progress id=meter max=1></progress><div class=sub id=span></div>
+<progress id=meter max=1></progress><div class=sub id=span></div><div id=directDescription></div>
 <div class=controls><button class=green id=live>▶　Watch live</button><button id=restart>↺　Restart</button><button id=creator hidden title="Open this channel in YouTube TV">View channel</button><button id=unsubscribe disabled>Unsubscribe</button><button id=hide>Hide channel</button></div>
 <div id=notice></div><div class="sub clip" id=next></div></article></main>
 <nav id=categories aria-label="Channel categories"><button id=categoryPrev aria-label="Previous category">‹　L</button><div id=categoryTabs></div><button id=categoryNext aria-label="Next category">R　›</button></nav>
@@ -437,6 +533,9 @@ article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13
 <div class=settingsHead><h2 id=settingsTitle>Settings</h2><small id=appVersion></small><button style="margin-left:auto" onclick="window.webkit.messageHandlers.lineup.postMessage('updates')">Check for Updates…</button><button onclick="$('settings').close()">Done</button></div>
 <div class=settingsBody>
 <section class=settingCard aria-label="Guide preferences">
+<div class=settingRow><strong>Guide style</strong>
+<div id=guideStyle role=group aria-label="Guide style"><button id=styleDial>Dial Guide</button><button id=styleDirect>Shaw Direct</button></div>
+</div>
 <div class=settingRow><strong>Guide size</strong>
 <div id=sizeOptions role=group aria-label="Guide size"><button id=size-auto>Auto</button><button id=size-compact>Compact</button><button id=size-large>Large</button><button id=size-extra>Extra large</button></div>
 </div>
@@ -1382,6 +1481,7 @@ setInterval(()=>{if(ipSelected.length&&ipPhase!=='Updating')refreshIPTV(true)},3
 function ipDetails(c,t){
  const current=c.schedule.find(([s,e])=>s<=t&&t<e)
  const next=c.schedule.find(([s])=>s>t)
+ $('directDescription').textContent=current?.[4]||''
  $('source').hidden=true;$('mode').className='tag streaming';$('mode').textContent='IPTV'
  $('meter').hidden=true;$('restart').disabled=true
  $('title').textContent=current?.[2]||c.name
@@ -1391,7 +1491,7 @@ function ipDetails(c,t){
  $('live').textContent=active?'●　Go live':'▶　Watch live'
 }
 function ipTrack(tr,c,i,t){
- const limit=base+3600
+ const limit=base+guideWidth()
  let cursor=base
  function add(start,end,name,scheduled,genres=[],description=''){
    const left=Math.max(cursor,start),right=Math.min(limit,end)
@@ -1399,7 +1499,7 @@ function ipTrack(tr,c,i,t){
    const now=left<=t&&t<right
    if(now)redrawAt=Math.min(redrawAt,right)
    const b=el(tr,'button','slot '+(now?(index===i?'chosen':'current'):''))
-   b.style.left=(left-base)/36+'%';b.style.width='calc('+((right-left)/36)+'% - 4px)'
+   positionSlot(b,left,right)
    b.program={start:left,end:right,name}
    b.title=scheduled?fmt(start)+' – '+fmt(end)+' · '+name:name
    el(b,'small','',scheduled?fmt(start):'IPTV');el(b,'span','clip',name)
@@ -2134,7 +2234,7 @@ function padRebuild(){
 }
 let hiddenIds=new Set(),cc=null,armed=null,removingChannel=null,removedInSync=new Set()
 function preferences(){
- window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,categoryColours,adultEnabled,adultRows:adultRows.map(c=>({slug:c.adult,number:c.number})),dialOff:[...dialOff],ytCategories,ipHideMissing,ipLastUpdate,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
+ window.webkit.messageHandlers.lineup.postMessage('prefs:'+JSON.stringify({hidden:[...hiddenIds],cc,guideStyle:directGuide?'direct':'dial',categoryColours,adultEnabled,adultRows:adultRows.map(c=>({slug:c.adult,number:c.number})),dialOff:[...dialOff],ytCategories,ipHideMissing,ipLastUpdate,musicEnabled,twitchEnabled,ipSelected,ipAutoHide,ipHidden:[...ipHidden]}))
 }
 // Resolve against the current lineup at commit time. Live channel slots can change.
 const dialKeys=['1','2','3','4','5','6','7','8','9','⌫','0','Go']
@@ -2605,7 +2705,11 @@ function padAction(k){
  if(k==='account'){modal.showModal();padMark($('login').disabled?modal.querySelector('button'):$('login'));return}
  if(index<0&&['wide','pause','restart','live','next','previous'].includes(k))return
  if(k==='wide'||(wide&&k==='back')){toggleCinema();return}
- if(!wide&&(k==='previous'||k==='next')){stepCategory(k==='previous'?-1:1);return}
+ if(!wide&&(k==='previous'||k==='next')){
+   stepCategory(k==='previous'?-1:1)
+   if(directGuide&&!inCategoryBar())focusCategory()
+   return
+ }
  if(k==='previous'||k==='next'||(wide&&['up','down','left','right'].includes(k))){padChannel(k==='previous'||k==='up'||k==='left'?-1:1);return}
  if(k==='restart'||k==='live'){if(!$(k).hidden)$(k).click();return}
  if(k==='pause'||(wide&&k==='select')){pausePad();return}
@@ -2615,6 +2719,17 @@ function padAction(k){
  if(category!==allCategory&&!$('filter').value){switchCategory(allCategory);padHome();return}
  if($('filter').value){$('filter').value='';$('filter').blur()}
  offset=0;guide();padHome();return
+ }
+ if(inCategoryBar()){
+   if(k==='left'||k==='right')stepCategory(step)
+   else if(k==='down'||k==='select'||k==='pageDown'){
+     const rows=padRows()
+     const previous=rows.find(row=>channels[row.channel]===categoryReturn?.channel)
+     if(previous)padPlace(previous,categoryReturn.time)
+     else if(rows.length)padPlace(rows[0],null)
+     categoryReturn=null
+   }else if(k==='up'||k==='pageUp')padMark($('accountButton'))
+   return
  }
  if(!padFocus?.isConnected||modal.contains(padFocus))padHome()
  if(k==='select'){
@@ -2631,17 +2746,23 @@ function padAction(k){
  const navigation=['filter','now']
  const actions=['cc','playToggle','accountButton','liveScan','youtubeTV']
  const playback=['live','restart','creator','unsubscribe','hide']
- const zones=(window.matchMedia?.('(max-width:1160px)').matches?[actions,navigation,playback]:[[...actions.slice(0,-1),...navigation,'youtubeTV'],playback])
+ const zones=(!directGuide&&window.matchMedia?.('(max-width:1160px)').matches?[actions,navigation,playback]:[[...actions.slice(0,-1),...navigation,'youtubeTV'],playback])
    .map(zone=>zone.filter(id=>!$(id).hidden&&!$(id).disabled)).filter(zone=>zone.length)
  if(p<0){
  let z=zones.findIndex(a=>a.includes(padFocus?.id))
  if(z<0){padHome();return}
  let col=zones[z].indexOf(padFocus.id)
+ if(directGuide){
+   if(k==='down'||k==='pageDown'){focusCategory();return}
+   if(k==='right'&&z===0&&col===zones[0].length-1&&zones[1]){padMark($(zones[1][0]));return}
+   if(k==='left'&&z===1&&col===0){padMark($(zones[0].at(-1)));return}
+ }
  if(k==='right'||k==='left')padMark($(zones[z][Math.max(0,Math.min(zones[z].length-1,col+step))]))
  else if(z+step>=zones.length)padHome()
  else if(z+step>=0)padMark($(zones[z+step][Math.min(col,zones[z+step].length-1)]))
  return
  }
+ if(directGuide&&k==='up'&&p===0){focusCategory();return}
  if(k==='up'&&p===0){padMark($(zones.at(-1)[0]));return}
  if(['up','down','pageUp','pageDown'].includes(k)){
  let jump=k.startsWith('page')?Math.max(3,Math.floor($('grid').clientHeight/74)):1
@@ -2649,13 +2770,14 @@ function padAction(k){
  }
  let b=padFocus
  if(b.program?.live){if(k==='left')padPlace(rows[p],null);return}
+ if(directGuide&&k==='left'&&!b.program){focusCategory();return}
  if(k==='left'&&!b.program){padMark($(zones.at(-1)[0]));return}
  if(k==='right'&&!b.program&&!channels[padRow]?.stream&&!channels[padRow]?.videos.length)return
- if(k==='right'&&!b.program){padPlace(rows[p],Math.max(base,Math.min(base+3599,sec())));return}
+ if(k==='right'&&!b.program){padPlace(rows[p],Math.max(base,Math.min(base+guideWidth()-1,sec())));return}
  if(k==='left'||k==='right'){
  let t=k==='right'?b.program.end:b.program.start-1
  if(t<base){padPlace(rows[p],null);return}
- if(t>=base+3600){offset+=Math.floor((t-base)/1800)*1800;guide()}
+ if(t>=base+guideWidth()){offset+=Math.floor((t-base)/1800)*1800;guide()}
  padPlace(padRows()[p],t)
  }
 }
@@ -2863,10 +2985,20 @@ function categoryCounts(){
 }
 function inCategory(c){if(c.adult)return adultEnabled&&available(c)&&category===allCategory;if(c.iptv)return available(c)&&(category===allCategory||category==='IPTV'||genres(c).includes(category));if(c.music)return available(c)&&(category===allCategory||category==='Music');if(c.stream)return available(c)&&(category===allCategory||category===liveCategory||(c.twitch&&category==='Twitch'));if(isMix(c))return (category===allCategory||category===c.genre)&&available(c);return available(c)&&(category===allCategory||genres(c).includes(category))}
 function listed(c){if(c.adult)return adultEnabled&&visible(c)&&category===allCategory&&c.name.toLowerCase().includes($('filter').value.toLowerCase());if(c===xboxChannel)return (category===allCategory||category==='Gaming')&&c.name.toLowerCase().includes($('filter').value.toLowerCase());return (rowMatches(c)||(isMix(c)&&category===allCategory))&&c.name.toLowerCase().includes($('filter').value.toLowerCase())}
+function inCategoryBar(){
+ return directGuide&&padFocus?.parentElement===$('categoryTabs')
+}
+let categoryReturn=null
+function focusCategory(){
+ if(padRow!=null)categoryReturn={channel:channels[padRow],time:padTime}
+ const current=$('categoryTabs').querySelector('.picked')
+ if(current)padMark(current,false)
+}
 function paintCategories(){
  const counts=categoryCounts()
  if(!counts.has(category))category=allCategory
  const rail=$('categoryTabs')
+ const refocus=inCategoryBar(),previousLeft=rail.scrollLeft
  rail.replaceChildren()
  let current
  for(const name of categoryOrder.filter(x=>counts.has(x))){
@@ -2878,19 +3010,23 @@ function paintCategories(){
  if(name===category)current=b
  }
  if(current&&rail.clientWidth){
- const x=current.offsetLeft-rail.clientWidth/2+current.offsetWidth/2
- rail.scrollLeft=Math.max(0,x)
+ const left=current.offsetLeft,right=left+current.offsetWidth
+ // Only move the strip when the selected tab would be clipped.
+ rail.scrollLeft=directGuide?Math.min(left,Math.max(previousLeft,right-rail.clientWidth)):Math.max(0,(left+right-rail.clientWidth)/2)
  }
+ if(refocus)focusCategory()
  $('categoryPrev').disabled=$('categoryNext').disabled=counts.size<2
 }
 function switchCategory(name){
  if(name===category)return
+ categoryReturn=null
  category=name
  $('filter').value='';$('filter').blur?.()
  $('grid').scrollTop=0
  padRow=null;padTime=null
  guide()
- if(padUsing||padName)padPlace(padRows()[0],null)
+ if(directGuide&&padUsing)focusCategory()
+ else if(padUsing||padName)padPlace(padRows()[0],null)
 }
 function stepCategory(dir){
  const counts=categoryCounts(),choices=categoryOrder.filter(x=>counts.has(x))
@@ -2978,7 +3114,7 @@ let renderedGuide=null
 function updateSelection(){
  const g=renderedGuide,t=sec()
  if(!g||g.channels!==channels||g.category!==category||g.filter!==$('filter').value||
-    base!==Math.floor(t/900)*900+offset||t>=redrawAt||t>=badgeChange||!g.rows.has(index)){
+    base!==Math.floor(t/guideStep())*guideStep()+offset||t>=redrawAt||t>=badgeChange||!g.rows.has(index)){
  guide();return
  }
  for(const i of new Set([g.selected,index])){
@@ -2995,6 +3131,33 @@ function updateSelection(){
  refreshTools()
  $('restart').disabled=!!channels[index]?.stream
 }
+let directGuide=false
+function showGuideStyle(direct){
+ directGuide=direct
+ document.body.classList[direct?'add':'remove']('direct')
+ $('styleDial').setAttribute?.('aria-pressed',String(!direct))
+ $('styleDirect').setAttribute?.('aria-pressed',String(direct))
+}
+function changeGuideStyle(direct){
+ if(direct===directGuide)return
+ const grid=$('grid'),row=grid.firstElementChild
+ const top=row?.offsetHeight?grid.scrollTop/(row.offsetHeight+parseFloat(getComputedStyle(row).marginBottom)):0
+ showGuideStyle(direct)
+ preferences()
+ guide()
+ const first=grid.firstElementChild
+ if(first?.offsetHeight)grid.scrollTop=top*(first.offsetHeight+parseFloat(getComputedStyle(first).marginBottom))
+ layoutPage()
+}
+$('styleDial').onclick=()=>changeGuideStyle(false)
+$('styleDirect').onclick=()=>changeGuideStyle(true)
+function guideStep(){return directGuide?1800:900}
+function guideWidth(){return directGuide?5400:3600}
+function positionSlot(button,start,end){
+ const scale=100/guideWidth()
+ button.style.left=(start-base)*scale+'%'
+ button.style.width='calc('+((end-start)*scale)+'% - '+(directGuide?1:4)+'px)'
+}
 function guide(){
  badgeChange=Infinity;dateObserver?.disconnect();visibleUndated.clear()
  liveLabel();paintCategories()
@@ -3002,16 +3165,17 @@ function guide(){
  for(let id of ['live','restart','playToggle'])$(id).disabled=index<0
  if(channels[index]?.stream)$('restart').disabled=true
  const liveCount=liveRowCount()
- const grid=$('grid'),scroll=grid.scrollTop,t=sec(),width=3600
- base=Math.floor(t/900)*900+offset
- stamp=Math.floor(t/900);redrawAt=Infinity
+ const grid=$('grid'),scroll=grid.scrollTop,t=sec(),width=guideWidth()
+ base=Math.floor(t/guideStep())*guideStep()+offset
+ stamp=Math.floor(t/guideStep());redrawAt=Infinity
  const rows=new Map()
  renderedGuide={rows,selected:index,channels,category,filter:$('filter').value}
  grid.replaceChildren()
  $('date').textContent=new Date(base*1000).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
- const times=$('timeline');times.replaceChildren();el(times,'div','corner','CHANNELS  /  '+channels.filter(listed).length)
+ const times=$('timeline');times.replaceChildren();const day=new Date(base*1000)
+ el(times,'div','corner',directGuide?day.toLocaleDateString('en-US',{weekday:'short'})+' '+day.getDate():'CHANNELS  /  '+channels.filter(listed).length)
  let ticks=el(times,'div','track')
- for(let j=0;j<4;j++)el(ticks,'span','tick',fmt(base+j*900)).style.left=j*25+'%'
+ for(let j=0;j<width;j+=guideStep())el(ticks,'span','tick',fmt(base+j)).style.left=j*100/width+'%'
  el(ticks,'i','needle')
  channels.forEach((c,i)=>{
  if(!listed(c))return
@@ -3030,7 +3194,12 @@ function guide(){
  if(c.iptv||c.music){paintLogo(a,c);if(!logoPending&&Date.now()>=logoRetryAt)requestLogos()}
  const label=el(b,'span','stationLabel')
  el(label,'span','clip',c.music?c.name.replace(/^Stingray /,''):c.name)
- el(label,'small','',channelNumber(c,i,liveCount))
+ const number=channelNumber(c,i,liveCount)
+ el(label,'small','',number)
+ if(directGuide){
+   b.title ||= c.name
+   b.setAttribute?.('aria-label',number+' '+c.name)
+ }
  b.onclick=()=>selectChannel(i)
  let tr=el(row,'div','track')
  if(c.adult){
@@ -3086,7 +3255,7 @@ function guide(){
  let v=at(c,s),current=v.start<=t&&t<v.end
  if(current)redrawAt=Math.min(redrawAt,v.end)
  let x=el(tr,'button','slot '+(current?(index===i?'chosen':'current'):''))
- x.style.left=(s-base)/36+'%';x.style.width='calc('+((v.end-s)/36)+'% - 4px)'
+ positionSlot(x,s,directGuide?Math.min(v.end,base+width):v.end)
  x.program=v
  x.title=fmt(v.start)+' – '+fmt(v.end)+' · '+(v.creator?v.creator+' · ':'')+v.name
  el(x,'small','',fmt(v.start)+(v.creator?' · '+v.creator:'')+(v.page&&!v.adult?' · YouTube':''));el(x,'span','clip',v.name)
@@ -3106,7 +3275,7 @@ function needle(reset=false){
  if(reset)needleNodes=document.querySelectorAll('.needle')
  else if(now===needleSecond)return
  needleSecond=now
- const left=(now-base)/36+'%'
+ const left=(now-base)*100/guideWidth()+'%'
  for(const x of needleNodes)x.style.left=left
 }
 let glassArt=''
@@ -3118,6 +3287,7 @@ function details(){
  }
  let c=channels[index]
  if(c.iptv){ipDetails(c,sec());return}
+ $('directDescription').textContent=descriptions.get(shown.id)?.text||''
  if(c.music){
  $('source').hidden=true;$('mode').className='tag';$('mode').textContent='♫  LIVE MUSIC'
  $('meter').hidden=true;$('restart').disabled=true
@@ -3141,7 +3311,7 @@ let pageOpen=false
 function layoutPage(open={}){
  if(!pageOpen)return
  const r=$('screen').getBoundingClientRect()
- window.webkit.messageHandlers.lineup.postMessage({...open,wide:document.body.classList.contains('wide'),rect:[r.left,r.top,r.width,r.height],hidden:$('settings').open||$('showInfo').open||$('dialer').open})
+ window.webkit.messageHandlers.lineup.postMessage({...open,direct:directGuide,wide:document.body.classList.contains('wide'),rect:[r.left,r.top,r.width,r.height],hidden:$('settings').open||$('showInfo').open||$('dialer').open})
 }
 function closePage(){
  closeMusic()
@@ -3244,6 +3414,7 @@ function tune(i,v=null){
 }
 function onYouTubeIframeAPIReady(){if(active&&!pageOpen&&!twPlaying&&!musicPlayer)tune(index,replay?shown:null)}
 function tick(){
+ if(!shown&&!guideReady)return
  const t=sec()
  if(t>=ipCheckAt){ipFilter();ipStatus()}
  if(t>=nextAdultUpdate)refreshAdult(false)
@@ -3258,7 +3429,7 @@ function tick(){
  if(!shown.live&&!replay&&(t>=shown.end||t<shown.start)){
  if(active)tune(index);else{preview();guide()}
  }
- if(stamp!==Math.floor(t/900)||t>=badgeChange)guide()
+ if(stamp!==Math.floor(t/guideStep())||t>=badgeChange)guide()
  else if(t>=redrawAt){
  redrawAt=Infinity
  for(let row of $('grid').querySelectorAll('.row')){
@@ -3271,7 +3442,7 @@ function tick(){
  }
  continue
  }
- if(!v||v.live||t<base||t>=base+3600)continue
+ if(!v||v.live||t<base||t>=base+guideWidth())continue
  redrawAt=Math.min(redrawAt,v.end)
  for(let x of row.querySelectorAll('.slot')){
  let now=x.program.start===v.start
@@ -3553,6 +3724,7 @@ function boot(list,prefs={},cache=null,resumeID='',size='auto',stations='',catal
  ipHideMissing=prefs.ipHideMissing===true
  ipLastUpdate=Number.isFinite(prefs.ipLastUpdate)?prefs.ipLastUpdate:0
  ipGuideLabel()
+ showGuideStyle(prefs.guideStyle==='direct')
  categoryColours=prefs.categoryColours!==false
  colourSetting()
  twitchEnabled=prefs.twitchEnabled!==false;twitchUI()
@@ -3570,13 +3742,15 @@ function boot(list,prefs={},cache=null,resumeID='',size='auto',stations='',catal
  guideReady=true
 
  category=allCategory
- hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID);connect("startup")
+ hiddenIds=new Set(prefs.hidden||[]);cc=prefs.cc??null;ccLabel();restore(list,resumeID)
+ document.body.classList.remove('starting')
+ connect("startup")
  if(adultEnabled)refreshAdult(false)
  if(musicEnabled&&window.fetch)refreshMusic()
  if(ipSelected.length)refreshIPTV(true)
  if(twitchEnabled&&window.webkit.messageHandlers.twitch)twitchAction("status")
 }
-restore([]);window.webkit.messageHandlers.lineup.postMessage('read')
+window.webkit.messageHandlers.lineup.postMessage('read')
 setInterval(tick,1000)
 </script>
 <script async src="https://www.youtube.com/iframe_api" onerror="if(!musicPlayer)$('notice').textContent='Could not reach YouTube. Check your connection and reopen Dial.'"></script>

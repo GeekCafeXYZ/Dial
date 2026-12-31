@@ -9,6 +9,8 @@ let document={body:{classList:{add(){},remove(){},toggle:(name,on)=>{cinema=on},
 let window={webkit:{messageHandlers:{lineup:{postMessage(){}}}}},setInterval=()=>{}
 """ + "\n"+source+"\n"+#"""
 function assert(v){if(!v)throw Error('failed test '+new Error().stack+' '+cinema+' '+viewEvents)}
+assert(!shown)
+restore([])
 for(let c of channels)for(let t=1798000000;t<1798100000;t+=37){
  let v=at(c,t)
  assert(v.start<=t&&t<v.end&&at(c,v.end).start===v.end&&at(c,v.end-1).id===v.id)
@@ -1473,3 +1475,31 @@ testMissingLive().catch(e=>missingPlaylistPass=String(e)+' '+e.stack)
 """#)
 guard js.evaluateScript("missingPlaylistPass===true")!.toBool() else {print(js.evaluateScript("String(missingPlaylistPass)")!.toString()!);exit(1)}
 print("PASS missing live playlists, six-hour expiry, restart, reset, manual bypass, permission errors, recovery and active streams")
+
+js.evaluateScript(#"""
+{
+ const list=[{id:'UCabcdefghijklmnopqrstuv',name:'Style test',videos:[['abcdefghijk','Programme',1800]]}]
+ const prefs={musicEnabled:false,twitchEnabled:false}
+ let savedStyle
+ window.webkit.messageHandlers.lineup.postMessage=m=>{
+   if(typeof m==='string'&&m.startsWith('prefs:'))savedStyle=JSON.parse(m.slice(6)).guideStyle
+ }
+ connect=()=>{}
+ boot(list,prefs)
+ assert(!directGuide&&guideWidth()===3600&&guideStep()===900)
+ const previous=shown,selected=index
+ $('styleDirect').onclick()
+ assert(directGuide&&guideWidth()===5400&&guideStep()===1800&&savedStyle==='direct')
+ assert(previous===shown&&selected===index)
+ const cell=node()
+ positionSlot(cell,base+2700,base+5400)
+ assert(cell.style.left==='50%'&&cell.style.width==='calc(50% - 1px)')
+ $('styleDial').onclick()
+ assert(savedStyle==='dial'&&!directGuide&&previous===shown)
+ boot(list,{...prefs,guideStyle:'direct'})
+ assert(directGuide)
+ boot(list,{...prefs,guideStyle:'unknown'})
+ assert(!directGuide)
+}
+"""#)
+print("PASS guide style default, switch without retuning, saved choice, 90-minute grid and fallback")

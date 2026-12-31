@@ -468,7 +468,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         page.wantsLayer=true
         let wide=data["wide"] as? Bool == true
         let zoom=host.pageZoom
-        page.layer?.cornerRadius=wide ? 0 : 20*zoom
+        page.layer?.cornerRadius=(wide || data["direct"] as? Bool == true) ? 0 : 20*zoom
         page.layer?.cornerCurve = .continuous
         page.layer?.masksToBounds=true
         page.isHidden=data["hidden"] as? Bool ?? false
