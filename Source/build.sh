@@ -22,7 +22,7 @@ const brand=fs.readFileSync("../.build/direct-icon.png").toString("base64")
 const icons=fs.readFileSync("DialChannels.png").toString("base64")
 process.stdout.write(fs.readFileSync("guide.html","utf8").replace("url(Dial.png)","url(data:image/png;base64,"+brand+")").replace("url(DialChannels.png)","url(data:image/png;base64,"+icons+")"))
 ' > "$d/Resources/guide.html"
-cp AdultPlayback.js ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
+cp TVQuality.js AdultPlayback.js ca_stingray.m3u Xbox.js XboxPlayback.js Dial.icns "$d/Resources/"
 rm -rf "$d/Frameworks/Sparkle.framework"
 ditto ../.build/Sparkle/Sparkle.framework "$d/Frameworks/Sparkle.framework"
 cp ../.build/Sparkle/LICENSE "$d/Resources/Sparkle-LICENSE.txt"
@@ -37,8 +37,8 @@ cat > "$d/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Dial</string>
 <key>CFBundleName</key><string>Dial</string>
 <key>CFBundleIdentifier</key><string>ca.dforward.dial</string>
-<key>CFBundleShortVersionString</key><string>1.0.27</string>
-<key>CFBundleVersion</key><string>88</string>
+<key>CFBundleShortVersionString</key><string>1.0.30</string>
+<key>CFBundleVersion</key><string>91</string>
 <key>SUFeedURL</key><string>https://github.com/GeekCafeXYZ/Dial/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>uzt30O6cUV2BQ0Y5B2B9vBLY69Y/n18QJLjdBFdNPeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>

@@ -1,6 +1,10 @@
 import Foundation
 @main struct TVPageTests {
-    static func main(){
+    @MainActor static func main(){
+        precondition(YouTubeTV.tvZoom(size:CGSize(width:1280,height:720),scale:1)==2.0/3.0)
+        precondition(YouTubeTV.tvZoom(size:CGSize(width:1920,height:1080),scale:1)==1)
+        precondition(YouTubeTV.tvZoom(size:CGSize(width:1920,height:1080),scale:2)==0.5)
+        precondition(YouTubeTV.tvZoom(size:CGSize(width:3840,height:2160),scale:1)==1)
         let id="UC"+String(repeating:"A",count:22)
         let creator=TVPage("creator:"+id)!
         let adult=TVPage("adult:test-name")!

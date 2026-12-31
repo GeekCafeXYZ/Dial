@@ -1503,3 +1503,19 @@ js.evaluateScript(#"""
 }
 """#)
 print("PASS guide style default, switch without retuning, saved choice, 90-minute grid and fallback")
+
+js.evaluateScript(#"""
+for(const [width,height] of [[870,650],[1280,720],[1920,1080],[2048,1152],[3440,1440],[3840,2160]]){
+ const [compact,auto,large,extra]=['compact','auto','large','extra'].map(choice=>directMetrics(width,height,choice))
+ assert(compact.unit<auto.unit&&auto.unit<large.unit&&large.unit<extra.unit)
+ assert(compact.rows===7&&auto.rows===6&&large.rows===6&&extra.rows===5)
+ for(const choice of sizeChoices){
+   const m=directMetrics(width,height,choice)
+   for(const zoom of [1,1.5,2,3]){
+     const scaled=directMetrics(width/zoom,height/zoom,choice)
+     assert(Math.abs(m.unit-scaled.unit*zoom)<0.001)
+   }
+ }
+}
+"""#)
+print("PASS Shaw Direct sizing across presets, TV and window dimensions, and WebKit zoom")

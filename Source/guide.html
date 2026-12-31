@@ -411,33 +411,41 @@ body.wide #dialer[open]{display:block!important}
 #adultCard #adultAdd{background:linear-gradient(#ffd6ac,#ffb36a);color:#361b06}
 #adultMsg{display:block;line-height:1.4}
 #adultCard #adultAdd.padFocus{color:#361b06!important;outline-color:#361b06!important}
-article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13px);padding-inline:9px}
+body:not(.direct) article .controls:has(#creator:not([hidden])) button{font-size:clamp(11px,1vw,13px);padding-inline:9px}
 #appVersion{white-space:nowrap;font-variant-numeric:tabular-nums}
 
 /* Dial Direct shares the player, controls and programme grid with Dial Guide. */
 #directDescription{display:none}
 body.direct:not(.wide){
- --rail:10.8vw;--station-height:11vh;--rule:#88898d;--sky:#72c8ff;
+ --rail:max(10.8vw,calc(11.4 * var(--unit)));--station-height:11vh;--rule:#88898d;--sky:#72c8ff;
  display:grid;grid-template-columns:minmax(0,59fr) minmax(0,39fr);
  grid-template-rows:11vh 5vh 5vh minmax(0,1fr) auto;column-gap:1.55vw;
  padding:3vh .8vw 2vh;height:100vh;overflow:hidden;
  background:linear-gradient(#09080b,#222124 21%,#4b494b 56%,#19171b 84%,#080709);
  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif
 }
-.direct header{grid-area:1/1;height:auto;display:grid;grid-template-columns:auto auto auto auto 1fr auto;gap:.35vw;grid-template-rows:6vh 4vh}
-.direct header .brand{font-family:inherit;grid-area:1/1/2/5;font-size:2.5vw;gap:.4vw;text-shadow:0 2px 4px black}
+.direct header{grid-area:1/1;height:auto;display:grid;grid-template-columns:auto auto auto auto minmax(0,1fr) auto;gap:.35vw;grid-template-rows:6vh 4vh}
+.direct header .brand{font-family:inherit;grid-area:1/1/2/5;font-size:calc(2.5 * var(--unit));gap:.4vw;text-shadow:0 2px 4px black}
 .direct .brand::before{content:"";width:5.6vh;height:5.6vh;background:center/145% url(Dial.png) no-repeat}
 .direct .brandText{gap:.45vw}
 .direct .brandText::after{content:"Direct";font-size:.85em;font-weight:400;letter-spacing:-.04em}
 .direct header :is(.logo,#source,#padInfo){display:none}
-.direct header #date,.direct header #clock{display:block;font-size:1.65vw;color:white;margin:0;text-align:right;letter-spacing:-.04em}
+.direct header #date,.direct header #clock{display:block;font-size:calc(1.65 * var(--unit));color:white;margin:0;text-align:right;letter-spacing:-.04em}
 .direct header #clock{margin-left:.25vw}
 .direct header :is(button,#filter),.direct #categories button,.direct article .controls button{
- min-width:0;height:3.8vh;padding:0 .65vw;border-radius:.6vh;font:550 1.16vw -apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ min-width:0;height:3.8vh;padding:0 .65vw;border-radius:.6vh;font:550 max(11px,calc(1.16 * var(--unit))) -apple-system,BlinkMacSystemFont,Arial,sans-serif;
  background:linear-gradient(#535255,#18171a 65%,#242327);box-shadow:inset 0 1px #ffffff40,0 1px 2px #0008;border:1px solid #111
 }
-.direct header .bar{gap:.35vw;margin:0;padding:0;border:0;min-width:0}
+.direct header .bar{order:0;gap:.35vw;margin:0;padding:0;border:0;min-width:0}
 .direct header #filter{width:0;flex:1;background:#121214}
+.direct header #youtubeTV{gap:.4em}
+.direct header #youtubeTV::before{width:1.45em;height:1em;border-radius:.25em}
+.direct header #liveScan{max-width:8em}
+.direct header button{overflow:hidden;text-overflow:ellipsis}
+.direct header #date{overflow:hidden;text-overflow:ellipsis}
+.direct header .brand{min-width:0}
+.direct header #clock{grid-area:1/6}
+.direct header #date{grid-area:1/5}
 .direct #categories{
  grid-area:2/1;min-width:0;margin:0;padding:0;gap:0;border-radius:2.5vh;
  overflow:hidden;background:none;box-shadow:none;backdrop-filter:none
@@ -452,30 +460,30 @@ body.direct:not(.wide){
 .direct #categoryTabs button.picked,.direct :is(header,.controls) button:enabled:hover,.direct #categories button:hover{
  background:linear-gradient(#fff,#c0bec2);color:#092e55
 }
-.direct #categoryTabs span{font-size:.9vw;margin-left:.4vw}
+.direct #categoryTabs span{font-size:calc(.9 * var(--unit));margin-left:.4vw}
 .direct #timeline{grid-area:3/1;height:auto;gap:1px;margin:0;border-radius:0;background:linear-gradient(black,#18181a);color:white;font-weight:400;border-block:1px solid var(--rule)}
-.direct #timeline :is(.track,.corner,.tick){height:100%;line-height:4.7vh;font-size:1.55vw;letter-spacing:0;padding-left:.55vw}
+.direct #timeline :is(.track,.corner,.tick){height:100%;line-height:4.7vh;font-size:calc(1.55 * var(--unit));letter-spacing:0;padding-left:.55vw}
 .direct #timeline .track{padding:0}
 .direct #timeline .tick{border-color:var(--rule)}
 .direct .needle{display:none}
 .direct #grid{grid-area:4/1;container-type:size;margin:0;padding:0;scrollbar-width:none;background:#080809}
 .direct #grid::-webkit-scrollbar{display:none}
-.direct #grid .row{--station-height:calc(100cqh / 6 - 1px);gap:1px;margin:0;background:var(--rule);border-bottom:1px solid var(--rule)}
+.direct #grid .row{--station-height:calc(100cqh / var(--rows) - 1px);gap:1px;margin:0;background:var(--rule);border-bottom:1px solid var(--rule)}
 .direct #grid .station{flex-direction:row-reverse;background:black;color:white;gap:.3vw;padding:0 .5vw;box-shadow:none;--guide-radius:0}
 .direct #grid .stationLabel .clip{display:none}
-.direct #grid .stationLabel small{font:400 1.55vw -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:white;text-align:center}
-.direct #grid .avatar{width:min(5vw,8.8vh);height:min(5vw,8.8vh);border-radius:.3vw;clip-path:none;font-size:1.6vw}
+.direct #grid .stationLabel small{font:400 calc(1.5 * var(--unit)) -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:white;text-align:center}
+.direct #grid .avatar{width:min(4.8vw,calc(var(--station-height) * .84));height:min(4.8vw,calc(var(--station-height) * .84));border-radius:.3vw;clip-path:none;font-size:calc(1.6 * var(--unit))}
 .direct #grid .stationPhoto{object-fit:contain;background:black}
 .direct #grid .station:is(.chosen,:hover){box-shadow:inset 0 0 0 2px var(--sky)}
 .direct #grid .watchRow .station small{color:#ffb369}
 .direct #grid :is(.slot,.guideAction){
  --guide-radius:0;background:linear-gradient(#242833,#153e70 92%,#177de1 94%);color:white;
- padding:.6vh .5vw 1vh;white-space:normal;font:400 1.86vw/1.18 -apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ padding:.6vh .5vw 1vh;white-space:normal;font:400 calc(1.76 * var(--unit))/1.12 -apple-system,BlinkMacSystemFont,Arial,sans-serif;
  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;box-shadow:none;overflow:hidden
 }
 .direct #grid .slot .clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:normal;max-width:100%}
 .direct #grid .slot small{font-size:0;line-height:0;margin:0;color:transparent}
-.direct #grid .slot small b{position:absolute;bottom:.6vh;right:.3vw;font:700 1vw/1 Arial,sans-serif;padding:1px 3px;margin:0;border-radius:0}
+.direct #grid .slot small b{position:absolute;bottom:.6vh;right:.3vw;font:700 calc(1 * var(--unit))/1 Arial,sans-serif;padding:1px 3px;margin:0;border-radius:0}
 .direct #grid .newBadge{color:black;background:white;border:1px solid #333}
 .direct #grid .slot:has(small b){padding-bottom:2.1vh}
 .direct #grid :is(.slot,.guideAction):is(.chosen,:hover,.padFocus,:focus-visible){
@@ -485,21 +493,22 @@ body.direct:not(.wide){
 body.direct:not(.wide) main{grid-area:1/2/-1/3;padding:0;min-height:0;margin:0;gap:0;flex-direction:column;align-items:stretch;
  border-radius:0;clip-path:none;box-shadow:none;backdrop-filter:none;background:linear-gradient(#09090a80,transparent);border-left:1px solid #777}
 body.direct:not(.wide) main::before,body.direct:not(.wide) main::after{display:none}
-body.direct:not(.wide) #screen{width:100%;min-width:0;min-height:0;border-radius:0;box-shadow:0 0 0 1px #888}
-.direct article{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:1.8vh 1.1vw .5vh;gap:1vh;font-size:1.65vw}
+body.direct:not(.wide) #screen{width:min(100%,70vh);align-self:center;min-width:0;min-height:0;border-radius:0;box-shadow:0 0 0 1px #888}
+.direct article{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:1.4vh 1vw .5vh;gap:.7vh;font-size:calc(1.44 * var(--unit))}
 .direct article>*{flex:none}
-.direct article #title{order:-5;margin:0;color:var(--sky);font-size:2.25vw;font-weight:600;letter-spacing:0;text-shadow:0 1px 2px #111}
-.direct article #span{order:-4;color:white;font-size:1.55vw;font-weight:600;line-height:1.2}
-.direct #directDescription:not(:empty){order:-3;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.28;overflow-wrap:anywhere}
-.direct article #next{order:-2;color:#ddd;font-size:1.35vw}
-.direct article #by{margin-top:auto;font-size:1.5vw}
-.direct article #mode{font-size:1.1vw;color:var(--sky);letter-spacing:.06em}
+.direct article #title{order:-5;margin:0;color:var(--sky);font-size:calc(2.05 * var(--unit));font-weight:600;letter-spacing:0;text-shadow:0 1px 2px #111}
+.direct article #span{order:-4;color:white;font-size:calc(1.55 * var(--unit));font-weight:600;line-height:1.2}
+.direct #directDescription:not(:empty){order:-3;display:-webkit-box;-webkit-line-clamp:var(--lines);-webkit-box-orient:vertical;overflow:hidden;line-height:1.28;overflow-wrap:anywhere}
+.direct article #next{order:-2;color:#ddd;font-size:calc(1.35 * var(--unit))}
+.direct article #by{margin-top:auto;font-size:calc(1.5 * var(--unit))}
+.direct article #mode{font-size:calc(1.1 * var(--unit));color:var(--sky);letter-spacing:.06em}
 .direct article #meter{height:.45vh;margin:0}
 .direct article #meter::-webkit-progress-value{background:var(--sky)}
 .direct article .controls button.green{background:linear-gradient(#fff,#bfc7d0);color:#092e55}
 .direct article .controls{margin:.5vh 0;gap:.4vw}
-.direct article .controls button{height:4.4vh;font-size:1.18vw}
-.direct #padHelp{grid-area:5/1;font-size:1.05vw;border:0;padding:1.5vh 0 1vh;color:white;white-space:normal;line-height:1.8}
+.direct article .controls button{white-space:nowrap;height:4.4vh;font-size:max(11px,calc(1.18 * var(--unit)))}
+.direct article #notice{font-size:calc(1.05 * var(--unit));display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.direct #padHelp{grid-area:5/1;font-size:calc(1.05 * var(--unit));border:0;padding:1vh 0 .4vh;color:white;white-space:normal;line-height:1.8}
 .direct #padLabel{display:none}
 .direct #padHelp b{color:#fff;text-shadow:0 1px 1px #000;background:#343338;padding:.12em .36em;border:1px solid #888;border-radius:1em}
 .direct #padHelp b:nth-of-type(1){background:#358324}
@@ -2765,7 +2774,7 @@ function padAction(k){
  if(directGuide&&k==='up'&&p===0){focusCategory();return}
  if(k==='up'&&p===0){padMark($(zones.at(-1)[0]));return}
  if(['up','down','pageUp','pageDown'].includes(k)){
- let jump=k.startsWith('page')?Math.max(3,Math.floor($('grid').clientHeight/74)):1
+ let jump=k.startsWith('page')?Math.max(3,directGuide?Math.round($('grid').clientHeight/rows[p].getBoundingClientRect().height):Math.floor($('grid').clientHeight/74)):1
  padPlace(rows[Math.max(0,Math.min(rows.length-1,p+step*jump))],padTime);return
  }
  let b=padFocus
@@ -3131,9 +3140,30 @@ function updateSelection(){
  refreshTools()
  $('restart').disabled=!!channels[index]?.stream
 }
-let directGuide=false
+// Compute type in CSS pixels after WKWebView page zoom. Viewport units
+// in font declarations can scale twice under WebKit page zoom.
+let directGuide=false,guideSizeChoice='auto'
+function directMetrics(width,height,choice){
+ const [factor,rows,lines]=({compact:[.86,7,4],large:[1.055,6,3],extra:[1.14,5,2]})[choice]||[1,6,4]
+ return {unit:Math.min(width/100,height/56.25)*factor,rows,lines}
+}
+function sizeDirectGuide(){
+ if(!directGuide||!document.documentElement)return
+ const {clientWidth,clientHeight}=document.documentElement
+ if(!clientWidth||!clientHeight)return
+ const {unit,rows,lines}=directMetrics(clientWidth,clientHeight,guideSizeChoice)
+ const grid=$('grid'),first=grid.firstElementChild
+ const oldHeight=first?.getBoundingClientRect().height
+ const top=oldHeight?grid.scrollTop/oldHeight:0
+ document.body.style.setProperty('--lines',lines)
+ document.body.style.setProperty('--unit',unit+'px')
+ document.body.style.setProperty('--rows',rows)
+ if(top&&document.body.classList.contains('direct'))grid.scrollTop=top*first.getBoundingClientRect().height
+}
+
 function showGuideStyle(direct){
  directGuide=direct
+ sizeDirectGuide()
  document.body.classList[direct?'add':'remove']('direct')
  $('styleDial').setAttribute?.('aria-pressed',String(!direct))
  $('styleDirect').setAttribute?.('aria-pressed',String(direct))
@@ -3329,7 +3359,7 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>layoutPage()).observe($('screen'))
  const modalObserver=new MutationObserver(()=>layoutPage())
  for(const id of ['settings','showInfo','dialer'])modalObserver.observe($(id),{attributes:true,attributeFilter:['open']})
- window.addEventListener('resize',()=>layoutPage())
+ window.addEventListener('resize',()=>{sizeDirectGuide();layoutPage()})
 }
 function openPage(){
  closeMusic()
@@ -3708,6 +3738,8 @@ async function sync(refresh,oauth=false){
 $('sync').onclick=()=>sync(false);$('refresh').onclick=()=>sync(true)
 const sizeChoices=['auto','compact','large','extra']
 function showSize(choice){
+ guideSizeChoice=choice
+ sizeDirectGuide()
  for(const key of sizeChoices)$('size-'+key).setAttribute?.('aria-pressed',String(key===choice))
 }
 for(const key of sizeChoices)$('size-'+key).onclick=()=>{

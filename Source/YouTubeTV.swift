@@ -30,6 +30,34 @@ enum TVPage:Equatable {
     private let web:WKWebView
     private let guide:WKWebView
     private let container=NSView()
+    private let resolution=NSTextField(labelWithString:"")
+    private var dismissResolution:DispatchWorkItem?
+
+    // YouTube TV scales its own interface. Give the player a full-resolution
+    // viewport even when macOS presents the screen in scaled logical points.
+    static func tvZoom(size:CGSize,scale:CGFloat)->CGFloat {
+        guard size.width>0,size.height>0 else{return 1}
+        let lines=min(size.height,size.width*9/16)
+        let target=min(2160,max(1080,lines*scale))
+        return min(1,max(0.5,lines/target))
+    }
+    @objc private func resizePlayer(_ notification:Notification?=nil){
+        guard !page.isAdult,let window else{return}
+        let zoom=Self.tvZoom(size:web.bounds.size,scale:window.backingScaleFactor)
+        if abs(web.pageZoom-zoom)>0.001 {web.pageZoom=zoom}
+    }
+    func showResolution(){
+        guard !page.isAdult else{return}
+        web.evaluateJavaScript("window.dialTVResolution?.()"){[weak self] value,_ in
+            guard let self,let value=value as? String else{return}
+            self.dismissResolution?.cancel()
+            self.resolution.stringValue="  "+value+"  "
+            self.resolution.isHidden=false
+            let hide=DispatchWorkItem{[weak self] in self?.resolution.isHidden=true}
+            self.dismissResolution=hide
+            DispatchQueue.main.asyncAfter(deadline:.now()+5,execute:hide)
+        }
+    }
     private weak var window:NSWindow?
     var finished:((String)->Void)?
     init(host:WKWebView,page:TVPage = .discover){
@@ -41,6 +69,10 @@ enum TVPage:Equatable {
         if page.isAdult {config.websiteDataStore = AdultListings.store}
         else if #available(macOS 14.0,*) {
             config.websiteDataStore=WKWebsiteDataStore(forIdentifier:UUID(uuidString:"2F0E0D66-318F-44A2-BF75-0FEA4753D7D9")!)
+        }
+        if !page.isAdult,let url=Bundle.main.url(forResource:"TVQuality",withExtension:"js"),
+           let source=try? String(contentsOf:url,encoding:.utf8){
+            config.userContentController.addUserScript(WKUserScript(source:source,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         }
         web=WKWebView(frame:host.bounds,configuration:config)
         super.init()
@@ -63,6 +95,23 @@ enum TVPage:Equatable {
             web.bottomAnchor.constraint(equalTo:container.bottomAnchor)
         ])
         container.layoutSubtreeIfNeeded()
+        if !page.isAdult {
+            resizePlayer()
+            for name in [NSWindow.didResizeNotification,NSWindow.didChangeBackingPropertiesNotification] {
+                NotificationCenter.default.addObserver(self,selector:#selector(resizePlayer(_:)),name:name,object:window)
+            }
+            resolution.isHidden=true
+            resolution.font = .monospacedDigitSystemFont(ofSize:18,weight:.medium)
+            resolution.textColor = .white
+            resolution.backgroundColor = .black.withAlphaComponent(0.85)
+            resolution.drawsBackground=true
+            resolution.translatesAutoresizingMaskIntoConstraints=false
+            container.addSubview(resolution)
+            NSLayoutConstraint.activate([
+                resolution.centerXAnchor.constraint(equalTo:container.centerXAnchor),
+                resolution.topAnchor.constraint(equalTo:container.topAnchor,constant:36)
+            ])
+        }
         web.underPageBackgroundColor = .black
         window?.makeFirstResponder(web)
         window?.title=page.isAdult ? "Dial · 18+" : "Dial · YouTube on TV"
@@ -85,6 +134,7 @@ enum TVPage:Equatable {
         "down":(125,"\u{f701}"), "up":(126,"\u{f700}"), "pause":(49," ")
     ]
     func control(_ action:String){
+        if !page.isAdult && action=="live" {showResolution();return}
         if action=="wide" || action=="account" {close();return}
         if page.isAdult {
             if action=="back" {if web.canGoBack {_=web.goBack()}else{close()};return}

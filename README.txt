@@ -1,4 +1,6 @@
-Dial 1.0.27 • Apple silicon Mac
+Dial 1.0.30 • Apple silicon Mac
+
+In Discover, press Y or choose Window → YouTube TV Playback Resolution to see the decoded video dimensions. Available quality depends on the video, device and YouTube player.
 
 Settings → Guide style switches between Dial Guide (default) and Shaw Direct. The Dial Direct layout shows a 90-minute timetable beside the video preview. Dial remembers the selection.
 

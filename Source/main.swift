@@ -53,6 +53,7 @@ class Host:NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
             host.callAsyncJavaScript("tvReturned(message)",arguments:["message":message],in:nil,in:.page,completionHandler:nil)
         }
     }
+    @objc func showTVResolution(){tv?.showResolution()}
     @objc func backFromTV(){tv?.close()}
     private var xbox:XboxSession?
     @MainActor func openXbox(_ host:WKWebView){
@@ -708,6 +709,7 @@ addMenu("Dial",[("Quit Dial","terminate:","q")])
 addMenu("Edit",[("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")])
 addMenu("Window",[("Minimize","performMiniaturize:","m"),("Full Screen","toggleFullScreen:","f"),("Close","performClose:","w")])
 menu.item(at:2)?.submenu?.addItem(withTitle:"Return to Guide",action:#selector(Host.backFromTV),keyEquivalent:"").target=host
+menu.item(at:2)?.submenu?.addItem(withTitle:"YouTube TV Playback Resolution",action:#selector(Host.showTVResolution),keyEquivalent:"").target=host
 let restoreItem=NSMenuItem(title:"Restore Guide from Backup…",action:#selector(Host.restoreGuideBackup),keyEquivalent:"i")
 restoreItem.keyEquivalentModifierMask=[.command,.shift]
 restoreItem.target=host
