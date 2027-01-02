@@ -1,0 +1,17 @@
+Dial for Windows | x64 preview
+
+Extract the whole ZIP to a folder and run Dial.exe inside it. Keep all the files together.
+The preview is unsigned and has no automatic installer. Check the GitHub releases page for updates.
+
+Start with the sample guide. To sync your own YouTube subscriptions, open Settings and select
+Set up Google. Follow the instructions and choose your Google Desktop OAuth client JSON once.
+Select Sign in with Google after configuration. Ctrl+, opens Settings.
+Use the system browser for sign-in. Mac sign-ins and guide data are not bundled.
+
+F11 toggles fullscreen. Use arrows and Enter to navigate, Esc to go back, or type a channel number.
+Ctrl+G returns from Discover or Xbox. Ctrl+Shift+B saves a guide backup and Ctrl+Shift+R restores it.
+On an Xbox controller use A to select, B to go back, LB/RB to switch categories and View for numbers.
+Hold View and Menu together to exit Xbox Remote Play.
+
+Data lives in %APPDATA%\Dial. Backups include guide preferences and subscriptions, without logins. Some providers may require
+their own sign-in, permit only specific devices or block playback. Internet access is required for video.

@@ -1,0 +1,29 @@
+
+        /* A transformed or contained ancestor can anchor a fixed player below the masthead. */
+        html:has(#movie_player),body:has(#movie_player),body :has(#movie_player) {
+          transform:none!important;contain:none!important;will-change:auto!important;
+          overflow:visible!important;clip-path:none!important;filter:none!important;
+          isolation:auto!important;z-index:auto!important;
+        }
+        html:has(#movie_player),html body:has(#movie_player) {
+          margin:0!important;overflow:hidden!important;background:black!important;
+        }
+        html body:has(#movie_player) :is(#masthead-container,ytd-masthead,ytm-mobile-topbar-renderer) {
+          display:none!important;
+        }
+        /* Keep the surrounding watch layout from painting above the player. */
+        html body:has(#movie_player) :is(#secondary,#below,#related,#comments,#panels,ytd-watch-metadata,ytm-watch-metadata,ytm-item-section-renderer):not(:has(#movie_player)) {
+          display:none!important;
+        }
+        html body #movie_player {
+          position:fixed!important;inset:0!important;z-index:2147483646!important;
+          width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
+          min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;
+          transform:none!important;background:black!important;
+        }
+        html body #movie_player .html5-video-container,
+        html body #movie_player video.html5-main-video {
+          position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+          max-width:none!important;max-height:none!important;object-fit:contain!important;
+        }
+        
